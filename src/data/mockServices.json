@@ -1,0 +1,22 @@
+[
+  { "id": "fire-1", "name": "Gulberg Fire Station", "type": "fire", "lat": 24.9210, "lng": 67.0405, "phone": "+922136681111" },
+  { "id": "fire-2", "name": "Federal B Area Civil Defence Station", "type": "fire", "lat": 24.9155, "lng": 67.0350, "phone": "+922136682222" },
+  { "id": "fire-3", "name": "Karimabad Rescue Fire Post", "type": "fire", "lat": 24.9235, "lng": 67.0470, "phone": "+922136683333" },
+  { "id": "fire-4", "name": "North Nazimabad Fire Brigade HQ", "type": "fire", "lat": 24.9120, "lng": 67.0460, "phone": "+922136684444" },
+
+  { "id": "police-1", "name": "Gulberg Town Police Station", "type": "police", "lat": 24.9198, "lng": 67.0390, "phone": "+922136685555" },
+  { "id": "police-2", "name": "Federal B Area Police Chowki", "type": "police", "lat": 24.9165, "lng": 67.0335, "phone": "+922136686666" },
+  { "id": "police-3", "name": "Karimabad Police Post", "type": "police", "lat": 24.9250, "lng": 67.0455, "phone": "+922136687777" },
+  { "id": "police-4", "name": "Block 7 Gulberg Police Station", "type": "police", "lat": 24.9175, "lng": 67.0420, "phone": "+922136688888" },
+
+  { "id": "hospital-1", "name": "Aga Khan Community Health Center", "type": "hospital", "lat": 24.9192, "lng": 67.0382, "phone": "+922136689999" },
+  { "id": "hospital-2", "name": "North Nazimabad General Hospital", "type": "hospital", "lat": 24.9130, "lng": 67.0410, "phone": "+922136690000" },
+  { "id": "hospital-3", "name": "Karimabad Ambulance & Trauma Base", "type": "hospital", "lat": 24.9245, "lng": 67.0430, "phone": "+922136691111" },
+  { "id": "hospital-4", "name": "Federal B Area Medical Complex", "type": "hospital", "lat": 24.9145, "lng": 67.0365, "phone": "+922136692222" },
+
+  { "id": "pharmacy-1", "name": "Gulberg Family Pharmacy", "type": "pharmacy", "lat": 24.9205, "lng": 67.0398, "phone": "+922136693333", "stock": ["insulin", "antivenom", "inhalers", "IV fluids"] },
+  { "id": "pharmacy-2", "name": "Karimabad Medical Store", "type": "pharmacy", "lat": 24.9228, "lng": 67.0445, "phone": "+922136694444", "stock": ["insulin", "inhalers", "painkillers"] },
+  { "id": "pharmacy-3", "name": "Federal B Area 24/7 Pharmacy", "type": "pharmacy", "lat": 24.9160, "lng": 67.0340, "phone": "+922136695555", "stock": ["antivenom", "IV fluids", "antibiotics"] },
+  { "id": "pharmacy-4", "name": "Block 7 Gulberg Pharmacy", "type": "pharmacy", "lat": 24.9182, "lng": 67.0415, "phone": "+922136696666", "stock": ["insulin", "inhalers", "IV fluids", "antibiotics"] },
+  { "id": "pharmacy-5", "name": "North Nazimabad Medico Center", "type": "pharmacy", "lat": 24.9138, "lng": 67.0455, "phone": "+922136697777", "stock": ["antivenom", "insulin", "painkillers"] }
+]
