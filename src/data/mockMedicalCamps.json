@@ -1,0 +1,38 @@
+[
+  {
+    "id": "medical-1",
+    "name": "Karimabad Emergency Medical Camp",
+    "lat": 24.9183,
+    "lng": 67.0358
+  },
+  {
+    "id": "medical-2",
+    "name": "Federal B Area Block 3 Medical Camp",
+    "lat": 24.9138,
+    "lng": 67.0339
+  },
+  {
+    "id": "medical-3",
+    "name": "Nazimabad No. 2 Emergency Medical Camp",
+    "lat": 24.9211,
+    "lng": 67.0392
+  },
+  {
+    "id": "medical-4",
+    "name": "North Karachi Link Road Medical Camp",
+    "lat": 24.9119,
+    "lng": 67.0368
+  },
+  {
+    "id": "medical-5",
+    "name": "Gulberg Chowrangi Medical Camp",
+    "lat": 24.9197,
+    "lng": 67.0421
+  },
+  {
+    "id": "medical-6",
+    "name": "Liaquatabad Medical Relief Point",
+    "lat": 24.9156,
+    "lng": 67.0301
+  }
+]

@@ -1,0 +1,35 @@
+[
+  {
+    "id": "route-1",
+    "name": "Gulberg → Community Center Shelter",
+    "avoids": "Flooded underpass near Gulberg Chowrangi",
+    "points": [
+      [24.9186, 67.0378],
+      [24.9198, 67.0384],
+      [24.9210, 67.0388],
+      [24.9218, 67.0392]
+    ]
+  },
+  {
+    "id": "route-2",
+    "name": "Federal B Area → School Shelter",
+    "avoids": "Blocked road near Federal B Area drain overflow",
+    "points": [
+      [24.9165, 67.0350],
+      [24.9158, 67.0340],
+      [24.9152, 67.0333],
+      [24.9148, 67.0328]
+    ]
+  },
+  {
+    "id": "route-3",
+    "name": "Karimabad → Sports Complex Relief Camp",
+    "avoids": "Waterlogged intersection near Karimabad Signal",
+    "points": [
+      [24.9235, 67.0470],
+      [24.9245, 67.0466],
+      [24.9252, 67.0464],
+      [24.9258, 67.0462]
+    ]
+  }
+]

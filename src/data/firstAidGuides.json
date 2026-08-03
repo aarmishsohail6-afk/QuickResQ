@@ -1,0 +1,139 @@
+[
+  {
+    "id": "cpr",
+    "title": "CPR",
+    "icon": "cpr",
+    "description": "Learn what to do if someone is not breathing and needs CPR.",
+    "emergencyNumber": "15",
+    "goldenTime": "First 5 Minutes",
+    "benefit": "Survival Rate",
+    "steps": [
+      { "title": "Call Emergency (15) Immediately", "description": "Call 15 or your local emergency number right away. Do not hang up until the operator tells you.", "time": "0-1 min" },
+      { "title": "Check Responsiveness", "description": "Tap the person and shout to see if they respond. Check if they are breathing normally.", "time": "1-2 min" },
+      { "title": "Position the Person", "description": "Lay them flat on their back on a firm surface. Tilt the head back slightly to open the airway.", "time": "2-3 min" },
+      { "title": "Start Chest Compressions", "description": "Push hard and fast in the center of the chest, at least 100-120 compressions per minute.", "time": "3-4 min" },
+      { "title": "Give Rescue Breaths", "description": "After every 30 compressions, give 2 rescue breaths if trained to do so.", "time": "4-5 min" },
+      { "title": "Continue the Cycle", "description": "Keep repeating 30 compressions and 2 breaths until help arrives or the person responds.", "time": "5+ min" },
+      { "title": "Wait for Medical Help", "description": "Continue CPR and stay with the person until professional help arrives.", "time": "Until Help Arrives" }
+    ]
+  },
+  {
+    "id": "bleeding",
+    "title": "Severe Bleeding",
+    "icon": "bleeding",
+    "description": "How to control severe bleeding and protect the wound until help arrives.",
+    "emergencyNumber": "15",
+    "goldenTime": "First 5 Minutes",
+    "benefit": "Reduces Blood Loss",
+    "steps": [
+      { "title": "Call Emergency (15) Immediately", "description": "Call 15 or your local emergency number right away.", "time": "0-1 min" },
+      { "title": "Apply Direct Pressure", "description": "Use a clean cloth or bandage and press firmly on the wound.", "time": "1-2 min" },
+      { "title": "Keep the Pressure Steady", "description": "Do not remove the cloth even if it soaks through — add more layers on top.", "time": "2-3 min" },
+      { "title": "Elevate the Wound", "description": "If possible, raise the injured area above the level of the heart.", "time": "3-4 min" },
+      { "title": "Watch for Shock", "description": "Keep the person calm, lying down, and warm while monitoring breathing.", "time": "4-5 min" },
+      { "title": "Wait for Medical Help", "description": "Continue applying pressure and stay with the person until help arrives.", "time": "Until Help Arrives" }
+    ]
+  },
+  {
+    "id": "choking",
+    "title": "Choking",
+    "icon": "choking",
+    "description": "Steps to help if someone is choking and having difficulty breathing.",
+    "emergencyNumber": "15",
+    "goldenTime": "First 2 Minutes",
+    "benefit": "Clears Airway",
+    "steps": [
+      { "title": "Ask if They Can Speak", "description": "If they can cough or speak, encourage them to keep coughing.", "time": "0-30 sec" },
+      { "title": "Call Emergency (15)", "description": "If they cannot breathe, speak, or cough, call 15 immediately.", "time": "30 sec-1 min" },
+      { "title": "Give 5 Back Blows", "description": "Lean them forward and give 5 firm blows between the shoulder blades.", "time": "1-2 min" },
+      { "title": "Give 5 Abdominal Thrusts", "description": "Perform 5 abdominal thrusts (Heimlich maneuver) if back blows don't work.", "time": "2-3 min" },
+      { "title": "Repeat Until Clear", "description": "Alternate 5 back blows and 5 abdominal thrusts until the object is dislodged.", "time": "3-4 min" },
+      { "title": "Wait for Medical Help", "description": "Even if the object clears, stay with them until help arrives.", "time": "Until Help Arrives" }
+    ]
+  },
+  {
+    "id": "burns",
+    "title": "Burns",
+    "icon": "burns",
+    "description": "First-aid steps for minor and severe burns.",
+    "emergencyNumber": "15",
+    "goldenTime": "First 10 Minutes",
+    "benefit": "Reduces Damage",
+    "steps": [
+      { "title": "Remove from Heat Source", "description": "Move the person away from the source of the burn immediately.", "time": "0-1 min" },
+      { "title": "Cool the Burn", "description": "Run cool (not cold/iced) water over the burn for 10-15 minutes.", "time": "1-15 min" },
+      { "title": "Remove Tight Items", "description": "Gently remove rings, watches, or tight clothing near the burn before swelling starts.", "time": "15-16 min" },
+      { "title": "Cover the Burn", "description": "Cover loosely with a clean, non-stick cloth or bandage.", "time": "16-18 min" },
+      { "title": "Do Not Apply Creams", "description": "Avoid butter, oils, or ice directly on the burn.", "time": "Ongoing" },
+      { "title": "Seek Medical Help", "description": "For large, deep, or blistering burns, get medical attention right away.", "time": "Until Help Arrives" }
+    ]
+  },
+  {
+    "id": "shock",
+    "title": "Shock",
+    "icon": "shock",
+    "description": "Recognize and respond to shock while waiting for help.",
+    "emergencyNumber": "15",
+    "goldenTime": "First 5 Minutes",
+    "benefit": "Prevents Deterioration",
+    "steps": [
+      { "title": "Call Emergency (15) Immediately", "description": "Shock can be life-threatening — call for help right away.", "time": "0-1 min" },
+      { "title": "Lay the Person Down", "description": "Help them lie flat and, if possible, raise their legs slightly.", "time": "1-2 min" },
+      { "title": "Keep Them Warm", "description": "Cover them with a blanket or jacket to maintain body temperature.", "time": "2-3 min" },
+      { "title": "Do Not Give Food or Water", "description": "Avoid giving anything to eat or drink, even if they ask.", "time": "Ongoing" },
+      { "title": "Monitor Breathing", "description": "Watch closely for changes in breathing or consciousness.", "time": "3-5 min" },
+      { "title": "Wait for Medical Help", "description": "Stay with the person and reassure them until help arrives.", "time": "Until Help Arrives" }
+    ]
+  },
+  {
+    "id": "unconscious",
+    "title": "Unconsciousness",
+    "icon": "unconscious",
+    "description": "What to do if someone is unconscious and unresponsive.",
+    "emergencyNumber": "15",
+    "goldenTime": "First 5 Minutes",
+    "benefit": "Keeps Airway Open",
+    "steps": [
+      { "title": "Check Responsiveness", "description": "Tap and shout to see if they respond.", "time": "0-1 min" },
+      { "title": "Call Emergency (15) Immediately", "description": "If there's no response, call 15 right away.", "time": "1-2 min" },
+      { "title": "Check Breathing", "description": "Look, listen, and feel for breathing for up to 10 seconds.", "time": "2-3 min" },
+      { "title": "Recovery Position", "description": "If breathing normally, gently roll them onto their side to keep the airway clear.", "time": "3-4 min" },
+      { "title": "Start CPR if Not Breathing", "description": "If they are not breathing, begin CPR immediately.", "time": "4-5 min" },
+      { "title": "Wait for Medical Help", "description": "Continue monitoring and stay with them until help arrives.", "time": "Until Help Arrives" }
+    ]
+  },
+  {
+    "id": "fracture",
+    "title": "Fractures",
+    "icon": "fracture",
+    "description": "How to support and immobilize a suspected broken bone.",
+    "emergencyNumber": "15",
+    "goldenTime": "First 10 Minutes",
+    "benefit": "Prevents Further Injury",
+    "steps": [
+      { "title": "Call Emergency (15) Immediately", "description": "For severe fractures or if bone is visible, call 15 right away.", "time": "0-1 min" },
+      { "title": "Keep the Person Still", "description": "Avoid moving the injured limb or the person unless absolutely necessary.", "time": "1-2 min" },
+      { "title": "Immobilize the Area", "description": "Use a splint, rolled towel, or rigid object to support the limb above and below the injury.", "time": "2-5 min" },
+      { "title": "Apply Cold Compress", "description": "Place a cold pack wrapped in cloth on the area to reduce swelling and pain.", "time": "5-10 min" },
+      { "title": "Check Circulation", "description": "Ensure fingers or toes beyond the injury stay warm and pink, not numb or blue.", "time": "Ongoing" },
+      { "title": "Wait for Medical Help", "description": "Do not try to realign the bone. Stay with the person until help arrives.", "time": "Until Help Arrives" }
+    ]
+  },
+  {
+    "id": "headinjury",
+    "title": "Head Injury",
+    "icon": "headinjury",
+    "description": "What to do if someone has a head injury or possible concussion.",
+    "emergencyNumber": "15",
+    "goldenTime": "First 5 Minutes",
+    "benefit": "Prevents Complications",
+    "steps": [
+      { "title": "Call Emergency (15) Immediately", "description": "Call 15 if there is loss of consciousness, confusion, or repeated vomiting.", "time": "0-1 min" },
+      { "title": "Keep the Person Still", "description": "Have them lie down and avoid moving the neck or head.", "time": "1-2 min" },
+      { "title": "Control Any Bleeding", "description": "Apply gentle pressure with a clean cloth if there is a scalp wound, avoiding excess pressure if a fracture is suspected.", "time": "2-3 min" },
+      { "title": "Monitor Consciousness", "description": "Watch for confusion, drowsiness, unequal pupils, or difficulty staying awake.", "time": "3-5 min" },
+      { "title": "Do Not Give Food or Water", "description": "Avoid giving anything to eat or drink in case surgery is needed.", "time": "Ongoing" },
+      { "title": "Wait for Medical Help", "description": "Stay with the person and keep monitoring their responsiveness until help arrives.", "time": "Until Help Arrives" }
+    ]
+  }
+]

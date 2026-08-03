@@ -1,0 +1,198 @@
+import nodemailer from 'nodemailer'
+
+const NAVY = '#1E2A6E'
+const ORANGE = '#B85202'
+const ORANGE_LIGHT = '#F5A15C'
+const BLUE = '#2563EB'
+
+const SERVICE_DISPLAY_NAMES = {
+  fire: 'Fire Brigade',
+  police: 'Police Team',
+  ambulance: 'Ambulance',
+  hospital: 'Ambulance',
+}
+
+function getServiceDisplayName(type) {
+  if (!type) return 'Emergency Service'
+  return SERVICE_DISPLAY_NAMES[type.toLowerCase()] || type
+}
+
+async function reverseGeocode(lat, lng) {
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=16&addressdetails=0&accept-language=en`,
+      {
+        headers: {
+          'User-Agent': 'QuickResQ-Emergency-App/1.0 (contact: responsible.boy1@gmail.com)',
+          'Accept-Language': 'en',
+        },
+      }
+    )
+    if (!res.ok) throw new Error('Reverse geocode failed')
+    const data = await res.json()
+    return data.display_name || `${lat}, ${lng}`
+  } catch (err) {
+    console.warn('Reverse geocoding failed, falling back to coordinates:', err)
+    return `${lat}, ${lng}`
+  }
+}
+
+function buildEmailHtml({ userName, emergencyType, locationText, mapLink, etaMinutes }) {
+  const serviceLabel = getServiceDisplayName(emergencyType)
+
+  return `
+  <div style="margin:0; padding:0; background-color:#F3F8FF; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F3F8FF; padding: 40px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px; background:${NAVY}; border-radius:20px; overflow:hidden; box-shadow:0 10px 34px rgba(0,0,0,0.18);">
+
+            <tr>
+              <td style="background-color:${NAVY}; padding:32px 36px 24px 36px;">
+                <span style="font-size:30px; font-weight:900; letter-spacing:-0.5px;">
+                  <span style="color:${ORANGE_LIGHT};">Quick</span><span style="color:#FFFFFF;">Res</span><span style="color:${ORANGE_LIGHT};">Q</span>
+                </span>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="background-color:#FFFFFF; padding:18px 36px;">
+                <p style="margin:0; font-size:14px; font-weight:700; color:${ORANGE}; text-transform:uppercase; letter-spacing:0.4px;">
+                  ⚠ Emergency Alert
+                </p>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="background-color:${NAVY}; padding:36px;">
+                <p style="margin:0 0 22px 0; font-size:18px; line-height:1.6; color:#FFFFFF;">
+                  <strong style="color:${ORANGE_LIGHT};">${escapeHtml(userName)}</strong> has just booked a
+                  <strong style="color:${ORANGE_LIGHT};">${escapeHtml(serviceLabel)}</strong>.
+                </p>
+
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F3F8FF; border:1px solid #DCE7FA; border-radius:14px; margin-bottom:22px;">
+                  <tr>
+                    <td style="padding:20px 22px;">
+                      <p style="margin:0 0 6px 0; font-size:12px; font-weight:700; color:${BLUE}; text-transform:uppercase; letter-spacing:0.4px;">Location</p>
+                      <p style="margin:0; font-size:15px; color:#1E2A4A; line-height:1.6;">${escapeHtml(locationText)}</p>
+                      ${mapLink ? `<a href="${mapLink}" style="display:inline-block; margin-top:12px; font-size:14px; font-weight:600; color:${BLUE}; text-decoration:underline;">View on Google Maps →</a>` : ''}
+                    </td>
+                  </tr>
+                </table>
+
+                ${etaMinutes != null && etaMinutes !== '—' ? `
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#FFFFFF; border-radius:14px; margin-bottom:22px;">
+                  <tr>
+                    <td style="padding:16px 22px;">
+                      <p style="margin:0; font-size:14px; color:#166534;"><strong>Estimated arrival:</strong> ${escapeHtml(String(etaMinutes))} min</p>
+                    </td>
+                  </tr>
+                </table>` : ''}
+
+                <p style="margin:0; font-size:16px; font-weight:700; color:${ORANGE_LIGHT}; line-height:1.5;">
+                  The user may need your help.
+                </p>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="background-color:${NAVY}; padding:22px 36px; border-top:1px solid rgba(255,255,255,0.12);">
+                <p style="margin:0; font-size:12px; color:rgba(255,255,255,0.6); line-height:1.5;">
+                  This is an automated alert sent by QuickResQ on behalf of ${escapeHtml(userName)} because you're listed as their emergency contact.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </div>
+  `
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+let cachedTransporter = null
+function getTransporter() {
+  if (cachedTransporter) return cachedTransporter
+  cachedTransporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: {
+      user: process.env.GMAIL_USER,
+      pass: process.env.GMAIL_APP_PASSWORD,
+    },
+  })
+  return cachedTransporter
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' })
+  }
+
+  const { contacts, userName, emergencyType, lat, lng, etaMinutes } = req.body || {}
+
+  const validContacts = Array.isArray(contacts)
+    ? contacts.filter((c) => c && c.email && c.email.trim())
+    : []
+
+  if (validContacts.length === 0 || !emergencyType) {
+    return res.status(400).json({ error: 'Missing required fields.' })
+  }
+
+  if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
+    console.error('GMAIL_USER / GMAIL_APP_PASSWORD not configured')
+    return res.status(500).json({ error: 'Email sending is not configured.' })
+  }
+
+  try {
+    const locationText =
+      lat != null && lng != null ? await reverseGeocode(lat, lng) : 'Location unavailable'
+    const mapLink = lat != null && lng != null ? `https://www.google.com/maps?q=${lat},${lng}` : null
+
+    const displayUserName = userName || 'A QuickResQ user'
+    const serviceLabel = getServiceDisplayName(emergencyType)
+
+    const html = buildEmailHtml({
+      userName: displayUserName,
+      emergencyType,
+      locationText,
+      mapLink,
+      etaMinutes,
+    })
+
+    const text = `${displayUserName} has just booked a ${serviceLabel}.\n\nLocation: ${locationText}\n\nThe user may need your help.`
+
+    const transporter = getTransporter()
+
+    const results = await Promise.allSettled(
+      validContacts.map((contact) =>
+        transporter.sendMail({
+          from: `"QuickResQ Alerts" <${process.env.GMAIL_USER}>`,
+          to: contact.email.trim(),
+          subject: 'QuickResQ Alert!',
+          text,
+          html,
+        })
+      )
+    )
+
+    const sentCount = results.filter((r) => r.status === 'fulfilled').length
+    const failedCount = results.length - sentCount
+
+    if (sentCount === 0) {
+      return res.status(500).json({ error: 'Failed to send to any contact.', sentCount, failedCount })
+    }
+
+    return res.status(200).json({ success: true, sentCount, failedCount, total: validContacts.length })
+  } catch (err) {
+    console.error('Error sending emergency emails:', err)
+    return res.status(500).json({ error: 'Something went wrong sending the notification.' })
+  }
+}

@@ -1,0 +1,7 @@
+[
+  { "id": "shelter-1", "name": "Gulberg Town Community Center Shelter", "lat": 24.9224, "lng": 67.0401, "capacity": 500 },
+  { "id": "shelter-2", "name": "Federal B Area Government School Shelter", "lat": 24.9141, "lng": 67.0316, "capacity": 350 },
+  { "id": "shelter-3", "name": "Karimabad Sports Complex Relief Camp", "lat": 24.9267, "lng": 67.0449, "capacity": 700 },
+  { "id": "shelter-4", "name": "North Nazimabad Union Council Relief Camp", "lat": 24.9098, "lng": 67.0463, "capacity": 400 },
+  { "id": "shelter-5", "name": "Block 7 Gulberg Mosque & Community Shelter", "lat": 24.9179, "lng": 67.0447, "capacity": 250 }
+]

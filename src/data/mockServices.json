@@ -14,9 +14,13 @@
   { "id": "hospital-3", "name": "Karimabad Ambulance & Trauma Base", "type": "hospital", "lat": 24.9245, "lng": 67.0430, "phone": "+922136691111" },
   { "id": "hospital-4", "name": "Federal B Area Medical Complex", "type": "hospital", "lat": 24.9145, "lng": 67.0365, "phone": "+922136692222" },
 
-  { "id": "pharmacy-1", "name": "Gulberg Family Pharmacy", "type": "pharmacy", "lat": 24.9205, "lng": 67.0398, "phone": "+922136693333", "stock": ["insulin", "antivenom", "inhalers", "IV fluids"] },
-  { "id": "pharmacy-2", "name": "Karimabad Medical Store", "type": "pharmacy", "lat": 24.9228, "lng": 67.0445, "phone": "+922136694444", "stock": ["insulin", "inhalers", "painkillers"] },
-  { "id": "pharmacy-3", "name": "Federal B Area 24/7 Pharmacy", "type": "pharmacy", "lat": 24.9160, "lng": 67.0340, "phone": "+922136695555", "stock": ["antivenom", "IV fluids", "antibiotics"] },
-  { "id": "pharmacy-4", "name": "Block 7 Gulberg Pharmacy", "type": "pharmacy", "lat": 24.9182, "lng": 67.0415, "phone": "+922136696666", "stock": ["insulin", "inhalers", "IV fluids", "antibiotics"] },
-  { "id": "pharmacy-5", "name": "North Nazimabad Medico Center", "type": "pharmacy", "lat": 24.9138, "lng": 67.0455, "phone": "+922136697777", "stock": ["antivenom", "insulin", "painkillers"] }
+  { "id": "pharmacy-1", "name": "Gulberg Family Pharmacy", "type": "pharmacy", "lat": 24.9205, "lng": 67.0398, "phone": "+922136693333", "stock": ["insulin", "antivenom", "inhalers", "first aid kit"] },
+
+{ "id": "pharmacy-2", "name": "Karimabad Medical Store", "type": "pharmacy", "lat": 24.9228, "lng": 67.0445, "phone": "+922136694444", "stock": ["insulin", "inhalers", "painkillers"] },
+
+{ "id": "pharmacy-3", "name": "Federal B Area 24/7 Pharmacy", "type": "pharmacy", "lat": 24.9160, "lng": 67.0340, "phone": "+922136695555", "stock": ["antivenom", "first aid kit", "antibiotics"] },
+
+{ "id": "pharmacy-4", "name": "Block 7 Gulberg Pharmacy", "type": "pharmacy", "lat": 24.9182, "lng": 67.0415, "phone": "+922136696666", "stock": ["insulin", "inhalers", "first aid kit", "antibiotics"] },
+
+{ "id": "pharmacy-5", "name": "North Nazimabad Medico Center", "type": "pharmacy", "lat": 24.9138, "lng": 67.0455, "phone": "+922136697777", "stock": ["antivenom", "insulin", "painkillers"] }
 ]
