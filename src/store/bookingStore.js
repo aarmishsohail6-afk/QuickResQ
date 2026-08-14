@@ -5,6 +5,12 @@ function toPrecision7(value) {
   return Math.round(value * 1e7) / 1e7
 }
 
+// Keep in sync with NOTIFIED_IDS_KEY in NotifyContactCard.jsx — cleared
+// whenever bookings are cleared so stale booking ids don't linger forever
+// in sessionStorage, and so a freshly re-used booking id (unlikely, but
+// not impossible) can't be mistaken for "already notified".
+const NOTIFIED_IDS_KEY = 'quickresq-notified-booking-ids'
+
 export const useBookingStore = create(
   persist(
     (set, get) => ({
@@ -158,7 +164,12 @@ export const useBookingStore = create(
           activeBookings: state.activeBookings.filter((b) => b.id !== id),
         })),
 
-      clearAllBookings: () => set({ activeBookings: [] }),
+      clearAllBookings: () => {
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.removeItem(NOTIFIED_IDS_KEY)
+        }
+        set({ activeBookings: [] })
+      },
     }),
     {
       name: 'quickresq-booking-storage',

@@ -72,10 +72,23 @@ function formatRelativeTime(timestamp) {
 const HOVERABLE_BLOCK_CLASS =
   'cursor-pointer transition-all duration-150 hover:border-[#2563EB] hover:shadow-[inset_0_0_0_1px_#2563EB,0_2px_10px_rgba(37,99,235,0.15)]'
 
+  // Above `export default function Chat() {`, add:
+function isReportComplete(report) {
+  if (!report) return false
+  return (
+    report.consciousness !== 'unknown' &&
+    report.breathing !== 'unknown' &&
+    report.bleeding !== 'unknown' &&
+    report.location !== 'unknown' &&
+    report.location !== 'not provided' &&
+    report.peopleAffected !== 'unknown' &&
+    report.situationType &&
+    report.situationType !== 'unknown'
+  )
+}
 export default function Chat() {
   const navigate = useNavigate()
-  const { userCoords, addBookings } = useBookingStore()
-
+const { userCoords } = useBookingStore()
   const [messages, setMessages] = useState([INITIAL_MESSAGE])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -227,10 +240,11 @@ export default function Chat() {
       const finalMessages = [...updatedMessages, modelMessage]
       setMessages(finalMessages)
 
-      const finalReport = data.report || report
-      if (data.report) {
-        setReport(data.report)
-      }
+      const incomingReport = data.report
+const finalReport = incomingReport && isReportComplete(incomingReport) ? incomingReport : report
+if (incomingReport && isReportComplete(incomingReport)) {
+  setReport(incomingReport)
+}
 
       const combinedText = `${trimmed} ${data.reply} ${data.report?.situationType || ''}`
       const matchedGuide = matchFirstAidGuide(combinedText)
@@ -256,15 +270,22 @@ export default function Chat() {
     }
   }
 
+  // NOTE: now forwards the full AI-generated report (not just service
+  // labels) so the responder side can display the same situation report
+  // that was shown to the citizen in chat. See requestStore.createRequest
+  // and ResponderDashboard for the receiving end of this data.
   const handleBookRecommended = (report) => {
-    if (!userCoords) return
-    const servicesToBook = report.recommendedServices
-      .map((type) => getRankedServices(userCoords, type)[0])
-      .filter(Boolean)
-    if (servicesToBook.length === 0) return
-    addBookings(servicesToBook)
-    navigate('/')
+  // Map AI service names → Home button labels
+  const serviceToLabel = {
+    'Ambulance': 'Ambulance',
+    'Police Team': 'Police',
+    'Fire Brigade': 'Fire',
   }
+  const labels = report.recommendedServices
+    .map((s) => serviceToLabel[s])
+    .filter(Boolean)
+  navigate('/', { state: { preselect: labels, aiReport: report } })
+}
 
   const isFreshChat = messages.length === 1
 

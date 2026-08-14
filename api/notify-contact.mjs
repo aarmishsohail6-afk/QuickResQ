@@ -1,9 +1,11 @@
 import nodemailer from 'nodemailer'
 
-const NAVY = '#1E2A6E'
-const ORANGE = '#B85202'
-const ORANGE_LIGHT = '#F5A15C'
-const BLUE = '#2563EB'
+const NAVY = '#232762'    // --color-navy-deep
+const ORANGE = '#EF820F'  // --color-brand-primary (was wrongly using the hover shade B85202)
+const ORANGE_DARK = '#B85202' // --color-brand-primary-hover, kept only for subtle secondary use
+const RED = '#991B1B'     // --color-brand-danger
+const BLUE = '#5276B7'    // --color-link-blue
+const WHITE = '#FFFFFF'
 
 const SERVICE_DISPLAY_NAMES = {
   fire: 'Fire Brigade',
@@ -37,9 +39,34 @@ async function reverseGeocode(lat, lng) {
   }
 }
 
-function buildEmailHtml({ userName, emergencyType, locationText, mapLink, etaMinutes }) {
-  const serviceLabel = getServiceDisplayName(emergencyType)
+/**
+ * Resolves the location to show in the email.
+ * Priority: 1) user's saved location (Settings)  2) live GPS lat/lng  3) unavailable
+ */
+async function resolveLocation({ savedLocation, lat, lng }) {
+  if (savedLocation && (savedLocation.address || (savedLocation.lat != null && savedLocation.lng != null))) {
+    const locationText = savedLocation.address
+      ? savedLocation.address
+      : await reverseGeocode(savedLocation.lat, savedLocation.lng)
 
+    const mapLink =
+      savedLocation.lat != null && savedLocation.lng != null
+        ? `https://www.google.com/maps?q=${savedLocation.lat},${savedLocation.lng}`
+        : savedLocation.mapLink || null
+
+    return { locationText, mapLink, source: 'saved' }
+  }
+
+  if (lat != null && lng != null) {
+    const locationText = await reverseGeocode(lat, lng)
+    const mapLink = `https://www.google.com/maps?q=${lat},${lng}`
+    return { locationText, mapLink, source: 'gps' }
+  }
+
+  return { locationText: 'Location unavailable', mapLink: null, source: 'none' }
+}
+
+function buildEmailHtml({ userName, serviceLabelText, isMultiple, locationText, mapLink, etaMinutes }) {
   return `
   <div style="margin:0; padding:0; background-color:#F3F8FF; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F3F8FF; padding: 40px 16px;">
@@ -50,14 +77,14 @@ function buildEmailHtml({ userName, emergencyType, locationText, mapLink, etaMin
             <tr>
               <td style="background-color:${NAVY}; padding:32px 36px 24px 36px;">
                 <span style="font-size:30px; font-weight:900; letter-spacing:-0.5px;">
-                  <span style="color:${ORANGE_LIGHT};">Quick</span><span style="color:#FFFFFF;">Res</span><span style="color:${ORANGE_LIGHT};">Q</span>
+                  <span style="color:${ORANGE};">Quick</span><span style="color:${WHITE};">Res</span><span style="color:${ORANGE};">Q</span>
                 </span>
               </td>
             </tr>
 
             <tr>
-              <td style="background-color:#FFFFFF; padding:18px 36px;">
-                <p style="margin:0; font-size:14px; font-weight:700; color:${ORANGE}; text-transform:uppercase; letter-spacing:0.4px;">
+              <td style="background-color:${WHITE}; padding:18px 36px;">
+                <p style="margin:0; font-size:14px; font-weight:700; color:${RED}; text-transform:uppercase; letter-spacing:0.4px;">
                   ⚠ Emergency Alert
                 </p>
               </td>
@@ -65,23 +92,24 @@ function buildEmailHtml({ userName, emergencyType, locationText, mapLink, etaMin
 
             <tr>
               <td style="background-color:${NAVY}; padding:36px;">
-                <p style="margin:0 0 22px 0; font-size:18px; line-height:1.6; color:#FFFFFF;">
-                  <strong style="color:${ORANGE_LIGHT};">${escapeHtml(userName)}</strong> has just booked a
-                  <strong style="color:${ORANGE_LIGHT};">${escapeHtml(serviceLabel)}</strong>.
+                <p style="margin:0 0 22px 0; font-size:18px; line-height:1.6; color:${WHITE};">
+                  <strong style="color:${ORANGE};">${escapeHtml(userName)}</strong> has just booked
+                  ${isMultiple ? 'the following services' : 'a'}
+                  <strong style="color:${ORANGE};">${escapeHtml(serviceLabelText)}</strong>.
                 </p>
 
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F3F8FF; border:1px solid #DCE7FA; border-radius:14px; margin-bottom:22px;">
                   <tr>
                     <td style="padding:20px 22px;">
                       <p style="margin:0 0 6px 0; font-size:12px; font-weight:700; color:${BLUE}; text-transform:uppercase; letter-spacing:0.4px;">Location</p>
-                      <p style="margin:0; font-size:15px; color:#1E2A4A; line-height:1.6;">${escapeHtml(locationText)}</p>
+                      <p style="margin:0; font-size:15px; color:${NAVY}; line-height:1.6;">${escapeHtml(locationText)}</p>
                       ${mapLink ? `<a href="${mapLink}" style="display:inline-block; margin-top:12px; font-size:14px; font-weight:600; color:${BLUE}; text-decoration:underline;">View on Google Maps →</a>` : ''}
                     </td>
                   </tr>
                 </table>
 
                 ${etaMinutes != null && etaMinutes !== '—' ? `
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#FFFFFF; border-radius:14px; margin-bottom:22px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${WHITE}; border-radius:14px; margin-bottom:22px;">
                   <tr>
                     <td style="padding:16px 22px;">
                       <p style="margin:0; font-size:14px; color:#166534;"><strong>Estimated arrival:</strong> ${escapeHtml(String(etaMinutes))} min</p>
@@ -89,7 +117,7 @@ function buildEmailHtml({ userName, emergencyType, locationText, mapLink, etaMin
                   </tr>
                 </table>` : ''}
 
-                <p style="margin:0; font-size:16px; font-weight:700; color:${ORANGE_LIGHT}; line-height:1.5;">
+                <p style="margin:0; font-size:16px; font-weight:700; color:${ORANGE}; line-height:1.5;">
                   The user may need your help.
                 </p>
               </td>
@@ -136,13 +164,28 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const { contacts, userName, emergencyType, lat, lng, etaMinutes } = req.body || {}
+  const {
+    contacts,
+    userName,
+    emergencyType,     // backward-compatible single-service field
+    emergencyTypes,    // array of services booked together
+    lat,
+    lng,
+    etaMinutes,
+    savedLocation,      // { address, lat, lng, mapLink } from user Settings
+  } = req.body || {}
 
   const validContacts = Array.isArray(contacts)
     ? contacts.filter((c) => c && c.email && c.email.trim())
     : []
 
-  if (validContacts.length === 0 || !emergencyType) {
+  const services = Array.isArray(emergencyTypes) && emergencyTypes.length
+    ? emergencyTypes
+    : emergencyType
+    ? [emergencyType]
+    : []
+
+  if (validContacts.length === 0 || services.length === 0) {
     return res.status(400).json({ error: 'Missing required fields.' })
   }
 
@@ -152,31 +195,34 @@ export default async function handler(req, res) {
   }
 
   try {
-    const locationText =
-      lat != null && lng != null ? await reverseGeocode(lat, lng) : 'Location unavailable'
-    const mapLink = lat != null && lng != null ? `https://www.google.com/maps?q=${lat},${lng}` : null
+    const { locationText, mapLink } = await resolveLocation({ savedLocation, lat, lng })
 
     const displayUserName = userName || 'A QuickResQ user'
-    const serviceLabel = getServiceDisplayName(emergencyType)
+    const serviceLabels = services.map(getServiceDisplayName)
+    const uniqueLabels = [...new Set(serviceLabels)]
+    const serviceLabelText = uniqueLabels.join(', ')
+    const isMultiple = uniqueLabels.length > 1
 
     const html = buildEmailHtml({
       userName: displayUserName,
-      emergencyType,
+      serviceLabelText,
+      isMultiple,
       locationText,
       mapLink,
       etaMinutes,
     })
 
-    const text = `${displayUserName} has just booked a ${serviceLabel}.\n\nLocation: ${locationText}\n\nThe user may need your help.`
+    const text = `${displayUserName} has just booked ${isMultiple ? 'the following services' : 'a'} ${serviceLabelText}.\n\nLocation: ${locationText}\n\nThe user may need your help.`
 
     const transporter = getTransporter()
 
+    // ONE email per contact, covering ALL booked services
     const results = await Promise.allSettled(
       validContacts.map((contact) =>
         transporter.sendMail({
           from: `"QuickResQ Alerts" <${process.env.GMAIL_USER}>`,
           to: contact.email.trim(),
-          subject: 'QuickResQ Alert!',
+          subject: isMultiple ? 'QuickResQ Alert! Multiple services booked' : 'QuickResQ Alert!',
           text,
           html,
         })

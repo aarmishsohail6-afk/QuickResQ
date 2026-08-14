@@ -1,25 +1,33 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { NavLink } from 'react-router-dom'
 import {
-  Home,
-  MessageCircle,
-  HeartPulse,
-  Pill,
-  CloudRain,
-  Settings,
-  PanelLeftClose,
-  PanelLeftOpen,
-  X,
-} from 'lucide-react'
+   Home,
+   MessageCircle,
+   HeartPulse,
+   Pill,
+   CloudRain,
+   Settings,
+  Radio,
+   PanelLeftClose,
+   PanelLeftOpen,
+   X,
+ } from 'lucide-react'
 import { useSettingsStore } from '../../store/settingsStore'
+import { useResponderStore } from '../../store/responderStore'
 
-const links = [
+const CITIZEN_LINKS = [
   { to: '/', label: 'Home', icon: Home },
   { to: '/chat', label: 'Chat', icon: MessageCircle },
   { to: '/firstaid', label: 'First-Aid', icon: HeartPulse },
   { to: '/pharmacy', label: 'Pharmacy', icon: Pill },
   { to: '/disaster-mode', label: 'Disaster', icon: CloudRain },
   { to: '/settings', label: 'Settings', icon: Settings },
+  
+]
+
+const RESPONDER_LINKS = [
+  { to: '/demo', label: 'Requests', icon: Radio },
+  { to: '/responder-settings', label: 'Settings', icon: Settings },
 ]
 
 const MIN_WIDTH = 200
@@ -28,7 +36,7 @@ const COLLAPSED_WIDTH = 64
 
 // Shared link list + user block — used by both the desktop sidebar and the
 // mobile drawer so they stay visually identical.
-function NavLinks({ collapsed, onLinkClick }) {
+function NavLinks({ collapsed, onLinkClick, links }) {
   return (
     <div className="flex flex-col gap-1.5 p-3">
       {links.map((link) => {
@@ -92,6 +100,8 @@ export default function NavBar({ mobileOpen = false, onCloseMobile = () => {} })
   const [logoHovered, setLogoHovered] = useState(false)
   const isResizing = useRef(false)
   const userName = useSettingsStore((s) => s.userName)
+  const responderMode = useSettingsStore((s) => s.responderMode)
+ const responderName = useResponderStore((s) => s.responderName)
 
   const startResize = useCallback(
     (e) => {
@@ -130,7 +140,9 @@ export default function NavBar({ mobileOpen = false, onCloseMobile = () => {} })
   }, [onCloseMobile])
 
   const sidebarWidth = collapsed ? COLLAPSED_WIDTH : width
-  const initial = (userName || 'G').trim().charAt(0).toUpperCase()
+  const displayName = responderMode ? (responderName || 'Responder') : userName
+  const initial = (displayName || 'G').trim().charAt(0).toUpperCase()
+  const links = responderMode ? RESPONDER_LINKS : CITIZEN_LINKS
 
   return (
     <>
@@ -173,10 +185,9 @@ export default function NavBar({ mobileOpen = false, onCloseMobile = () => {} })
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          <NavLinks collapsed={false} onLinkClick={onCloseMobile} />
-        </div>
+<NavLinks collapsed={false} onLinkClick={onCloseMobile} links={links} />        </div>
 
-        <UserBlock collapsed={false} userName={userName} initial={initial} />
+        <UserBlock collapsed={false} userName={displayName} initial={initial} />
       </nav>
 
       {/* Desktop sidebar — unchanged */}
@@ -223,13 +234,10 @@ export default function NavBar({ mobileOpen = false, onCloseMobile = () => {} })
           )}
         </div>
 
-        <NavLinks collapsed={collapsed} />
-
-        {/* Spacer pushes the user block to the bottom */}
+<NavLinks collapsed={collapsed} links={links} />        {/* Spacer pushes the user block to the bottom */}
         <div className="flex-1" />
 
-        <UserBlock collapsed={collapsed} userName={userName} initial={initial} />
-
+<UserBlock collapsed={collapsed} userName={displayName} initial={initial} />
         {!collapsed && (
           <div
             onMouseDown={startResize}

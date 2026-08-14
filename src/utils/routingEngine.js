@@ -40,6 +40,17 @@ async function fetchOrsRoute(start, end, signal) {
   return coords.map(([lng, lat]) => [lat, lng])
 }
 
+function samePoint(a, b) {
+  return a && b && a[0] === b[0] && a[1] === b[1]
+}
+
+function withExactEndpoints(points, start, end) {
+  const normalized = [...points]
+  if (!samePoint(normalized[0], start)) normalized.unshift(start)
+  if (!samePoint(normalized[normalized.length - 1], end)) normalized.push(end)
+  return normalized
+}
+
 /**
  * Fetches a real road-network route between two points via OpenRouteService
  * — used for both the Google Maps and Leaflet display providers, so route
@@ -61,7 +72,7 @@ export async function getRoute(start, end) {
   activeControllers.set(key, controller)
 
   try {
-    const points = await fetchOrsRoute(start, end, controller.signal)
+    const points = withExactEndpoints(await fetchOrsRoute(start, end, controller.signal), start, end)
     console.log('[routing] ORS route resolved:', points.length, 'points')
     routeCache.set(key, { points, timestamp: Date.now() })
     return points

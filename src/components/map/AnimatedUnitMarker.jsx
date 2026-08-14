@@ -27,6 +27,16 @@ export default function AnimatedUnitMarker({ booking, userCoords, onArrive, onPo
     })
     return () => {
       cancelled = true
+      // Under StrictMode, React dev-mounts, cleans up, then re-mounts.
+      // Without resetting the ref here, the first (discarded) invocation
+      // permanently locks destinationRef, so the real mount's fetch never
+      // fires and route/position stay null forever. Only reset if this
+      // cleanup belongs to the same userCoords that set the ref, so a
+      // genuine GPS-drift re-render (different userCoords, guard already
+      // returned early) can't accidentally unlock it.
+      if (destinationRef.current === userCoords) {
+        destinationRef.current = null
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userCoords])
@@ -42,16 +52,17 @@ export default function AnimatedUnitMarker({ booking, userCoords, onArrive, onPo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position])
 
+  const roundedHeading = Math.round(heading / 10) * 10
   const icon = useMemo(
-    () => getServiceIcon(booking.service.type, { animated: true, heading }),
-    [booking.service.type, Math.round(heading / 10)]
+    () => getServiceIcon(booking.service.type, { animated: true, heading: roundedHeading }),
+    [booking.service.type, roundedHeading]
   )
 
   if (!position) return null
 
   return (
-    <Marker position={position} icon={icon}>
-      <Popup>
+<Marker position={position} icon={icon} zIndexOffset={-1000}>
+        <Popup>
         <div className="text-sm">
           <p className="font-semibold text-brand-text">{booking.service.name}</p>
           <p className="text-brand-subtext capitalize">En route — {booking.status}</p>

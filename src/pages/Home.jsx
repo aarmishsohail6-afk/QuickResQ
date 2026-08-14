@@ -1,20 +1,24 @@
-import { useState, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { LifeBuoy, Pill, HeartPulse, CloudRain, Siren, MapPin, WifiOff } from 'lucide-react'
+import { useState, useRef, useEffect } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
+import { LifeBuoy, Pill, HeartPulse, CloudRain, Siren, MapPin, WifiOff, CheckCircle2, X, AlertCircle } from 'lucide-react'
 import fire from '../assets/fire.png'
 import police from '../assets/police.png'
 import ambulance from '../assets/ambulance.png'
-import Card from '../components/shared/Card'
 import Button from '../components/shared/Button'
 import ServiceList from '../components/shared/ServiceList'
 import BookingStatusCard from '../components/shared/BookingStatusCard'
 import MapView from '../components/map/MapView'
 import { useBookingStore } from '../store/bookingStore'
+import { useRequestStore } from '../store/requestStore'
+import { useSettingsStore } from '../store/settingsStore'
 import { getRankedServices } from '../utils/getRankedServices'
 import { emergencyTypeMap } from '../utils/serviceTypeMap'
 import NotifyContactCard from '../components/shared/NotifyContactCard'
 import { useOfflineBookingQueue } from '../utils/useOfflineBookingQueue'
 import { getServiceDisplayName } from '../utils/emergencyLabels'
+import { createNotification } from '../utils/notificationService'
+import ChatWithResponderButton from '../components/chat/ChatWithResponderButton'
+
 
 
 const emergencyTypes = [
@@ -28,9 +32,6 @@ const quickLinks = [
   { label: 'First-Aid Guide', subtitle: 'Learn first-aid steps', to: '/firstaid', icon: HeartPulse },
   { label: 'Disaster Mode', subtitle: 'Alerts & safety info', to: '/disaster-mode', icon: CloudRain },
 ]
-const HOVERABLE_BLOCK_CLASS =
-  'cursor-pointer transition-all duration-150 hover:border-[#2563EB] hover:shadow-[inset_0_0_0_1px_#2563EB,0_2px_10px_rgba(37,99,235,0.15)]'
-
 const hoverBorderProps = (baseColor = '#E5E7EB') => ({
   onMouseEnter: (e) => {
     e.currentTarget.style.borderColor = '#2563EB'
@@ -45,11 +46,31 @@ const hoverBorderProps = (baseColor = '#E5E7EB') => ({
 
 export default function Home() {
   const navigate = useNavigate()
-const { userCoords, locationSource, activeBookings, addBookings, clearAllBookings } = useBookingStore()
+  const location = useLocation()
+  const { userCoords, locationSource, manualAddress, activeBookings, addBookings, clearAllBookings } = useBookingStore()
   const { isOffline, queueBooking } = useOfflineBookingQueue(addBookings)
+  const createRequest = useRequestStore((s) => s.createRequest)
+  const { userName, userPhone, userId } = useSettingsStore()
   const [selectedLabels, setSelectedLabels] = useState([])
   const [selectedServiceIds, setSelectedServiceIds] = useState([])
+  const [showBookedRoutes, setShowBookedRoutes] = useState(false)
+  const [routeSession, setRouteSession] = useState(0)
+  const [pendingAiReport, setPendingAiReport] = useState(null)
   const mapRef = useRef(null)
+  const serviceListRef = useRef(null)
+  useEffect(() => {
+    if (location.state?.preselect?.length) {
+      setSelectedLabels(location.state.preselect)
+      if (location.state.aiReport) {
+        setPendingAiReport(location.state.aiReport)
+      }
+      window.history.replaceState({}, '')
+      setTimeout(() => {
+        serviceListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 100)
+    }
+  }, [])
+
 
   const toggleType = (label) => {
     setSelectedLabels((prev) =>
@@ -83,25 +104,117 @@ const { userCoords, locationSource, activeBookings, addBookings, clearAllBooking
     }, 150)
   }
 
+  const [notifyStatuses, setNotifyStatuses] = useState({})
+  const [notifyToast, setNotifyToast] = useState(null)
+  const notifiedBatchRef = useRef(
+    typeof window !== 'undefined' ? window.sessionStorage.getItem('notifiedBatchKey') : null
+  )
+
+  const handleNotifyStatus = (bookingId, status, sentCount) => {
+    setNotifyStatuses((prev) => ({ ...prev, [bookingId]: { status, sentCount } }))
+  }
+
+  useEffect(() => {
+    const ids = activeBookings.map((b) => b.id)
+    if (ids.length === 0) return
+
+    const batchKey = ids.join(',')
+    const entries = ids.map((id) => notifyStatuses[id])
+
+    const allResolved = entries.every((e) => e && e.status !== 'sending')
+    if (!allResolved) return
+
+    const alreadyHandled =
+      notifiedBatchRef.current === batchKey ||
+      (typeof window !== 'undefined' && window.sessionStorage.getItem('notifiedBatchKey') === batchKey)
+    if (alreadyHandled) return
+
+    notifiedBatchRef.current = batchKey
+    window.sessionStorage.setItem('notifiedBatchKey', batchKey)
+
+    const anySent = entries.some((e) => e.status === 'sent')
+    const anyFailed = entries.some((e) => e.status === 'failed')
+    const allNoContact = entries.every((e) => e.status === 'no-contact')
+
+    if (allNoContact) return
+
+    if (anySent) {
+      setNotifyToast({
+        type: 'sent',
+        message: 'Emergency Contacts notified!',
+      })
+      createNotification({
+        userId,
+        type: 'emergency-contact',
+        title: 'Emergency Contact Notified',
+        message: 'Your emergency contacts have been notified about your emergency request.',
+        relatedId: batchKey,
+        relatedType: 'booking',
+      })
+    } else if (anyFailed) {
+      setNotifyToast({
+        type: 'failed',
+        message: "Couldn't send emergency emails. Check contacts in Settings.",
+      })
+    }
+
+    window.clearTimeout(handleNotifyStatus._t)
+    handleNotifyStatus._t = window.setTimeout(() => setNotifyToast(null), 5000)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notifyStatuses, activeBookings])
+
+  const createRequestsForBooking = (services) => {
+    const reporterAddress = locationSource === 'manual' ? manualAddress : null
+
+    services.forEach((service) => {
+      createRequest({
+        service,
+        userCoords,
+        reporterName: userName,
+        reporterPhone: userPhone,
+        reporterAddress,
+        aiReport: pendingAiReport,
+        reporterUserId: userId,
+      })
+    })
+  }
+
   const handleBook = async () => {
     if (selectedServices.length === 0) return
 
     if (!navigator.onLine) {
+      clearAllBookings()
+      setNotifyStatuses({})
+      notifiedBatchRef.current = null
+      window.sessionStorage.removeItem('notifiedBatchKey')
       await queueBooking(selectedServices)
+      createRequestsForBooking(selectedServices)
+      setShowBookedRoutes(true)
+      setRouteSession((session) => session + 1)
       setSelectedLabels([])
       setSelectedServiceIds([])
+      setPendingAiReport(null)
       scrollToMap()
       return
     }
 
+    clearAllBookings()
+    setNotifyStatuses({})
+    notifiedBatchRef.current = null
+    window.sessionStorage.removeItem('notifiedBatchKey')
     addBookings(selectedServices)
+    createRequestsForBooking(selectedServices)
+    setShowBookedRoutes(true)
+    setRouteSession((session) => session + 1)
     setSelectedLabels([])
     setSelectedServiceIds([])
+    setPendingAiReport(null)
     scrollToMap()
   }
 
+
   return (
-    <div className="max-w-6xl mx-auto px-4 py-6 flex flex-col gap-5">
+    <div className="max-w-6xl mx-auto px-4 py-6 flex flex-col gap-5 relative">
       {/* Offline booking banner */}
       {isOffline && (
         <div
@@ -145,8 +258,8 @@ const { userCoords, locationSource, activeBookings, addBookings, clearAllBooking
             <MapPin size={20} style={{ color: '#16A34A' }} />
             <div>
               <p className="text-sm font-bold leading-tight" style={{ color: '#16A34A' }}>
-  {!userCoords ? 'GPS Waiting' : locationSource === 'manual' ? 'Location Set' : 'GPS Active'}
-</p>
+                {!userCoords ? 'GPS Waiting' : locationSource === 'manual' ? 'Location Set' : 'GPS Active'}
+              </p>
               <p className="text-xs text-brand-subtext leading-tight">Location Tracking On</p>
             </div>
           </div>
@@ -168,6 +281,7 @@ const { userCoords, locationSource, activeBookings, addBookings, clearAllBooking
 
       {/* Emergency type buttons */}
       <div
+        ref={serviceListRef}
         className="bg-white rounded-2xl px-6 py-5"
         style={{ boxShadow: '0 8px 28px rgba(0,0,0,0.13)' }}
       >
@@ -216,19 +330,19 @@ const { userCoords, locationSource, activeBookings, addBookings, clearAllBooking
             </p>
           ) : (
             rankedByType.map(({ label, services }) => (
-  <div key={label}>
-    <p className="text-xs font-bold uppercase tracking-wide mb-3" style={{ color: '#2563EB' }}>
-      Nearest {getServiceDisplayName(label)}
-    </p>
-    <ServiceList
-      services={services}
-      label={label.toLowerCase()}
-      selectable
-      selectedIds={selectedServiceIds}
-      onToggleSelect={toggleServiceSelection}
-    />
-  </div>
-))
+              <div key={label}>
+                <p className="text-xs font-bold uppercase tracking-wide mb-3" style={{ color: '#2563EB' }}>
+                  Nearest {getServiceDisplayName(label)}
+                </p>
+                <ServiceList
+                  services={services}
+                  label={label.toLowerCase()}
+                  selectable
+                  selectedIds={selectedServiceIds}
+                  onToggleSelect={toggleServiceSelection}
+                />
+              </div>
+            ))
           )}
 
           <div className="flex gap-3">
@@ -245,6 +359,7 @@ const { userCoords, locationSource, activeBookings, addBookings, clearAllBooking
               onClick={() => {
                 setSelectedLabels([])
                 setSelectedServiceIds([])
+                setPendingAiReport(null)
               }}
             >
               Cancel
@@ -263,14 +378,29 @@ const { userCoords, locationSource, activeBookings, addBookings, clearAllBooking
             <p className="text-xs font-bold uppercase tracking-wide" style={{ color: '#2563EB' }}>
               {activeBookings.length} unit{activeBookings.length > 1 ? 's' : ''} dispatched
             </p>
-            <button onClick={clearAllBookings} className="text-xs font-semibold" style={{ color: '#2563EB' }}>
+            <button
+              onClick={() => {
+                clearAllBookings()
+                setShowBookedRoutes(false)
+                setRouteSession((session) => session + 1)
+                setNotifyStatuses({})
+                notifiedBatchRef.current = null
+                window.sessionStorage.removeItem('notifiedBatchKey')
+              }}
+              className="text-xs font-semibold"
+              style={{ color: '#2563EB' }}
+            >
               Clear all
             </button>
           </div>
           {activeBookings.map((booking) => (
             <div key={booking.id} className="flex flex-col gap-2">
               <BookingStatusCard booking={booking} />
-              <NotifyContactCard booking={booking} userCoords={userCoords} />
+              <NotifyContactCard
+                booking={booking}
+                userCoords={userCoords}
+                onStatusChange={handleNotifyStatus}
+              />
             </div>
           ))}
         </div>
@@ -323,19 +453,87 @@ const { userCoords, locationSource, activeBookings, addBookings, clearAllBooking
         className="bg-white rounded-2xl px-6 py-5"
         style={{ boxShadow: '0 8px 28px rgba(0,0,0,0.13)' }}
       >
-        <div className="mb-4">
+        <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2.5 mb-0.5">
             <MapPin size={20} style={{ color: '#2563EB' }} />
             <h2 className="text-base font-extrabold tracking-wide uppercase" style={{ color: '#1E2A4A' }}>
               Nearby Services
             </h2>
           </div>
+
+          {/* Chat with Responder — only rendered when there's at least one
+              active booking with an open (non-completed) request. The
+              component itself returns null otherwise, so this slot simply
+              stays empty rather than showing a disabled state. */}
+          <ChatWithResponderButton />
         </div>
         <div className="mb-4" style={{ borderTop: '1px solid #E2E8F0' }} />
         <div className="rounded-xl overflow-hidden">
-          <MapView height="21.5rem" focusServices={mapFocusServices} />
+          <MapView
+            height="21.5rem"
+            focusServices={mapFocusServices}
+            showActiveRoutes={showBookedRoutes}
+            routeSession={routeSession}
+          />
         </div>
       </div>
+
+      {/* Notification toast — top-right, mirrors "Product Delivered" toast style */}
+      {notifyToast && (
+        <div
+          className="fixed top-5 right-5 z-50 flex items-center gap-3 rounded-r-2xl rounded-l-md border px-4 py-3 shadow-xl overflow-hidden"
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderColor: notifyToast.type === 'failed' ? '#FCA5A5' : '#F3D4B8',
+            boxShadow:
+              notifyToast.type === 'failed'
+                ? '0 8px 30px rgba(220,38,38,0.15), 0 2px 8px rgba(0,0,0,0.08)'
+                : '0 8px 30px rgba(184, 82, 2, 0.15), 0 2px 8px rgba(0,0,0,0.08)',
+            minWidth: '260px',
+            maxWidth: '340px',
+            animation: 'slideInRight 0.25s cubic-bezier(0.34,1.56,0.64,1)',
+          }}
+        >
+          <div
+            className="absolute left-0 top-0 bottom-0 w-1"
+            style={{ backgroundColor: notifyToast.type === 'failed' ? '#DC2626' : '#B85202' }}
+          />
+
+          <div
+            className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+            style={{ backgroundColor: notifyToast.type === 'failed' ? '#FEE2E2' : '#FDECE0' }}
+          >
+            {notifyToast.type === 'failed' ? (
+              <AlertCircle size={16} style={{ color: '#DC2626' }} />
+            ) : (
+              <CheckCircle2 size={16} style={{ color: '#B85202' }} />
+            )}
+          </div>
+
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-bold" style={{ color: '#232762' }}>
+              Notification
+            </p>
+            <p className="text-xs text-brand-subtext mt-0.5 truncate">{notifyToast.message}</p>
+          </div>
+
+          <button
+            onClick={() => setNotifyToast(null)}
+            className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors hover:bg-gray-100"
+            style={{ color: '#9CA3AF' }}
+            aria-label="Dismiss"
+          >
+            <X size={13} />
+          </button>
+
+          <style>{`
+            @keyframes slideInRight {
+              from { opacity: 0; transform: translateX(24px) scale(0.95); }
+              to   { opacity: 1; transform: translateX(0)    scale(1);    }
+            }
+          `}</style>
+        </div>
+      )}
     </div>
   )
 }

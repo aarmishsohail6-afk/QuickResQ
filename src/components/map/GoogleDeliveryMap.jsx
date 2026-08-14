@@ -1,5 +1,5 @@
-import { useRef, useCallback, useEffect } from 'react'
-import { GoogleMap, Marker, Polyline } from '@react-google-maps/api'
+import { useRef, useCallback, useEffect, useMemo, useState } from 'react'
+import { GoogleMap, Marker, Polyline, OverlayView } from '@react-google-maps/api'
 import pharmacyMarkerAsset from '../../assets/pharmacy.png'
 
 const USER_PIN_SVG =
@@ -12,30 +12,78 @@ const USER_PIN_SVG =
     </svg>
   `)
 
-function buildDeliveryIconSvg(bgColor, iconUrl) {
-  const inner = iconUrl
-    ? `<image href="${iconUrl}" x="9" y="9" width="22" height="22" />`
-    : ''
+function DeliveryProductMarker({ position, product }) {
   return (
-    'data:image/svg+xml;charset=UTF-8,' +
-    encodeURIComponent(`
-      <svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="20" cy="20" r="17" fill="${bgColor}" stroke="white" stroke-width="3"/>
-        ${inner}
-      </svg>
-    `)
+    <OverlayView
+      position={{ lat: position[0], lng: position[1] }}
+      mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}
+    >
+      <div
+        style={{
+          width: 44,
+          height: 44,
+          borderRadius: 9999,
+          background: product.iconBg || '#FDECE0',
+          border: '3px solid white',
+          boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          transform: 'translate(-50%, -50%)',
+          pointerEvents: 'none',
+        }}
+      >
+        {product.iconAsset ? (
+          <img
+            src={product.iconAsset}
+            alt=""
+            style={{ width: 28, height: 28, objectFit: 'contain' }}
+            draggable={false}
+          />
+        ) : (
+          <div
+            style={{
+              width: 14,
+              height: 14,
+              borderRadius: 9999,
+              background: product.iconColor || '#B85202',
+            }}
+          />
+        )}
+      </div>
+    </OverlayView>
   )
 }
 
 export default function GoogleDeliveryMap({ pharmacyPos, userPos, deliveryPos, product, route }) {
     const mapRef = useRef(null)
+  const [mapReady, setMapReady] = useState(false)
   const onLoad = useCallback((map) => {
     mapRef.current = map
+    setMapReady(true)
   }, [])
+
+  const initialCenter = useMemo(
+    () => (pharmacyPos ? { lat: pharmacyPos[0], lng: pharmacyPos[1] } : { lat: 24.9186, lng: 67.0378 }),
+    [pharmacyPos]
+  )
+
+  const mapOptions = useMemo(
+    () => ({
+      zoomControl: true,
+      zoomControlOptions: { position: window.google.maps.ControlPosition.RIGHT_BOTTOM },
+      streetViewControl: false,
+      mapTypeControl: false,
+      fullscreenControl: false,
+      gestureHandling: 'greedy',
+      draggable: true,
+    }),
+    []
+  )
 
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !window.google) return
+    if (!map || !mapReady || !window.google) return
     if (pharmacyPos && userPos) {
       const bounds = new window.google.maps.LatLngBounds()
       bounds.extend({ lat: pharmacyPos[0], lng: pharmacyPos[1] })
@@ -46,25 +94,15 @@ export default function GoogleDeliveryMap({ pharmacyPos, userPos, deliveryPos, p
       map.setZoom(14)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const center = pharmacyPos ? { lat: pharmacyPos[0], lng: pharmacyPos[1] } : { lat: 24.9186, lng: 67.0378 }
+  }, [mapReady])
 
   return (
     <GoogleMap
       onLoad={onLoad}
-      center={center}
-      zoom={14}
+      center={mapReady ? undefined : initialCenter}
+      zoom={mapReady ? undefined : 14}
       mapContainerStyle={{ width: '100%', height: '100%' }}
-      options={{
-        zoomControl: true,
-        zoomControlOptions: { position: window.google.maps.ControlPosition.RIGHT_BOTTOM },
-        streetViewControl: false,
-        mapTypeControl: false,
-        fullscreenControl: false,
-        gestureHandling: 'greedy',
-        draggable: true,
-      }}
+      options={mapOptions}
     >
       {pharmacyPos && (
         <Marker
@@ -88,16 +126,7 @@ export default function GoogleDeliveryMap({ pharmacyPos, userPos, deliveryPos, p
         />
       )}
 
-      {deliveryPos && (
-        <Marker
-          position={{ lat: deliveryPos[0], lng: deliveryPos[1] }}
-          icon={{
-            url: buildDeliveryIconSvg(product.iconBg || '#FDECE0', product.iconAsset),
-            scaledSize: new window.google.maps.Size(40, 40),
-          }}
-          zIndex={1}
-        />
-      )}
+      {deliveryPos && <DeliveryProductMarker position={deliveryPos} product={product} />}
     </GoogleMap>
   )
 }

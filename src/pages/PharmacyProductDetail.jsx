@@ -21,6 +21,8 @@ import GoogleDeliveryMap from '../components/map/GoogleDeliveryMap'
 import { getRoute } from '../utils/routingEngine'
 import { useRouteAnimation } from '../utils/useRouteAnimation'
 import pharmacyLegendIcon from '../assets/pharmacy.png'
+import { createNotification } from '../utils/notificationService'
+import { useSettingsStore as useSettingsStoreForNotifications } from '../store/settingsStore'
 
 const NAVY = '#232762'
 const ORANGE = '#B85202'
@@ -130,7 +132,7 @@ export default function PharmacyProductDetail({
   onBuyNow = () => {},
 }) {
 const { userCoords, requestLocation } = useBookingStore()
-
+const userId = useSettingsStoreForNotifications((s) => s.userId)
 useEffect(() => {
   requestLocation()
 }, [requestLocation])
@@ -138,12 +140,14 @@ useEffect(() => {
   const [quantity, setQuantity] = useState(1)
   const [toast, setToast] = useState(null)
   const [delivering, setDelivering] = useState(false)
-  const animRef = useRef(null)
 const mapRef = useRef(null)
   const decrement = () => setQuantity((q) => Math.max(1, q - 1))
   const increment = () => setQuantity((q) => Math.min(product.maxPerOrder || 10, q + 1))
 
-  const pharmacyPos = pharmacy.lat != null && pharmacy.lng != null ? [pharmacy.lat, pharmacy.lng] : null
+  const pharmacyPos = useMemo(
+    () => (pharmacy.lat != null && pharmacy.lng != null ? [pharmacy.lat, pharmacy.lng] : null),
+    [pharmacy.lat, pharmacy.lng]
+  )
   const userPos = userCoords || null
 
   const pharmacyIcon = useMemo(() => getServiceIcon('pharmacy'), [])
@@ -208,18 +212,30 @@ const [deliveryRoute, setDeliveryRoute] = useState(null)
   // never refetches after that — GPS drift was previously resetting the
   // route (and the delivery animation) back to the start repeatedly.
   const routeLockedRef = useRef(false)
+  // Remembers the exact userPos reference the lock was set for, so the
+  // cleanup below only unlocks when it's undoing its OWN lock (e.g. a
+  // StrictMode dev remount), never a later legitimate GPS-driven render.
+  const lockedForRef = useRef(null)
 
   useEffect(() => {
     if (routeLockedRef.current || !pharmacyPos || !userPos) return
     routeLockedRef.current = true
+    lockedForRef.current = userPos
     let cancelled = false
     getRoute(pharmacyPos, userPos).then((points) => {
       if (!cancelled) setDeliveryRoute(points)
     })
     return () => {
       cancelled = true
+      // Without this, StrictMode's dev mount/cleanup/remount cycle
+      // permanently locks routeLockedRef on the discarded first
+      // invocation, so the real mount's getRoute call never fires and
+      // deliveryRoute stays null forever.
+      if (lockedForRef.current === userPos) {
+        routeLockedRef.current = false
+        lockedForRef.current = null
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pharmacyPos, userPos])
 
   const { position: deliveryPos } = useRouteAnimation(deliveryRoute, {
@@ -230,6 +246,15 @@ const [deliveryRoute, setDeliveryRoute] = useState(null)
       setToast(`${product.name} delivered successfully!`)
       window.clearTimeout(PharmacyProductDetail._toastTimer)
       PharmacyProductDetail._toastTimer = window.setTimeout(() => setToast(null), 4000)
+
+       createNotification({
+        userId,
+        type: 'pharmacy-delivery',
+        title: 'Delivery Successful',
+        message: `Your ${product.name} order has been delivered successfully.`,
+        relatedId: product.name,
+        relatedType: 'pharmacy-order',
+      })
     },
   })
 
@@ -636,7 +661,7 @@ Rs. {(product.price * quantity).toLocaleString('en-PK')}
               <FitBounds pharmacyPos={pharmacyPos} userPos={userPos} />
 
               <Marker position={pharmacyPos} icon={pharmacyIcon} />
-              {userPos && <Marker position={userPos} icon={userIcon} />}
+{userPos && <Marker position={userPos} icon={userIcon} zIndexOffset={1000} />}
               {deliveryRoute && deliveryRoute.length >= 2 && (
                 <Polyline positions={deliveryRoute} pathOptions={{ color: '#2563EB', weight: 4, opacity: 0.7 }} />
               )}
@@ -651,7 +676,7 @@ Rs. {(product.price * quantity).toLocaleString('en-PK')}
       {/* Toast — top-right, with X to dismiss. Burnt orange + navy theme. */}
       {toast && (
         <div
-          className="fixed top-5 right-5 z-50 flex items-center gap-3 rounded-2xl border px-4 py-3 shadow-xl"
+          className="fixed top-5 right-5 z-50 flex items-center gap-3 rounded-r-2xl rounded-l-md border px-4 py-3 shadow-xl overflow-hidden"
           style={{
             backgroundColor: '#FFFFFF',
             borderColor: '#F3D4B8',
@@ -663,7 +688,7 @@ Rs. {(product.price * quantity).toLocaleString('en-PK')}
         >
           {/* Burnt-orange left accent bar */}
           <div
-            className="absolute left-0 top-0 bottom-0 w-1 rounded-l-2xl"
+            className="absolute left-0 top-0 bottom-0 w-1"
             style={{ backgroundColor: ORANGE }}
           />
 
@@ -676,7 +701,7 @@ Rs. {(product.price * quantity).toLocaleString('en-PK')}
 
           <div className="flex-1 min-w-0">
             <p className="text-xs font-bold" style={{ color: NAVY }}>
-              {toast.includes('delivered') ? 'Product Delivered Successfully' : 'Order Placed!'}
+              {toast.includes('delivered') ? 'Notification' : 'Order Placed!'}
             </p>
             <p className="text-xs text-brand-subtext mt-0.5 truncate">{toast}</p>
           </div>

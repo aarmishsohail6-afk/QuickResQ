@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import {
   User,
   Mail,
+  Phone,
   CheckCircle2,
   UserCircle2,
   Contrast,
@@ -10,11 +11,15 @@ import {
   Users,
   Plus,
   Trash2,
+  Radio,
   MapPin,
   Loader2,
   RotateCcw,
   Save,
+  ShieldCheck,
 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { useResponderStore } from '../store/responderStore'
 import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet'
 import Button from '../components/shared/Button'
 import { useSettingsStore } from '../store/settingsStore'
@@ -41,8 +46,12 @@ export default function Settings() {
     removeEmergencyContact,
     userName,
     setUserName,
+    userPhone,
+    setUserPhone,
     accessibilityMode,
     setAccessibilityMode,
+    responderMode,
+    setResponderMode,
     resetAll,
   } = useSettingsStore()
 
@@ -50,6 +59,7 @@ export default function Settings() {
     useBookingStore()
 
   const [displayName, setDisplayName] = useState(userName)
+  const [phone, setPhone] = useState(userPhone)
   const [showDesktopOnlyMsg, setShowDesktopOnlyMsg] = useState(false)
 
   // Location search state
@@ -70,9 +80,23 @@ export default function Settings() {
   const userIcon = useMemo(() => getUserLocationIcon(), [])
   const provider = useMapProvider()
 
+  const navigate = useNavigate()
+const switchMode = useSettingsStore((s) => s.switchMode)
+const ensureResponderId = useResponderStore((s) => s.ensureResponderId)
+
+const handleSwitchToResponder = () => {
+  ensureResponderId()
+  switchMode('responder')
+  navigate('/responder')
+}
+
   useEffect(() => {
     setDisplayName(userName)
   }, [userName])
+
+  useEffect(() => {
+    setPhone(userPhone)
+  }, [userPhone])
   // Keeps this page's local search/preview state synchronized with the
   // global location source at all times — not just on initial mount —
   // so Settings always reflects the app's current active location.
@@ -180,31 +204,29 @@ export default function Settings() {
   }, [locationQuery, provider])
 
   const handleSelectSuggestion = async (suggestion) => {
-    setShowSuggestions(false)
-    setLocationQuery(suggestion.name)
+  setShowSuggestions(false)
+  setLocationQuery('')      // ← clear input; selected address lives in the status block
+  setSuggestions([])        // ← hide dropdown immediately
 
-    if (suggestion.placePrediction) {
-      // New Places API: convert the prediction to a Place, then fetch the
-      // specific fields we need (avoids paying for/pulling fields we don't use).
-      try {
-        const place = suggestion.placePrediction.toPlace()
-        await place.fetchFields({ fields: ['location', 'formattedAddress'] })
-        const lat = place.location.lat()
-        const lng = place.location.lng()
-        setPinPos([lat, lng])
-        setResolvedAddress(place.formattedAddress || `${suggestion.name}, ${suggestion.address}`)
-      } catch (err) {
-        console.warn('[location-search] Failed to resolve place details:', err.message)
-        setGeoError(true)
-      }
-    } else {
-      // Nominatim result already carries lat/lng.
-      setPinPos([suggestion.lat, suggestion.lng])
-      setResolvedAddress(
-        suggestion.address ? `${suggestion.name}, ${suggestion.address}` : suggestion.name
-      )
+  if (suggestion.placePrediction) {
+    try {
+      const place = suggestion.placePrediction.toPlace()
+      await place.fetchFields({ fields: ['location', 'formattedAddress'] })
+      const lat = place.location.lat()
+      const lng = place.location.lng()
+      setPinPos([lat, lng])
+      setResolvedAddress(place.formattedAddress || `${suggestion.name}, ${suggestion.address}`)
+    } catch (err) {
+      console.warn('[location-search] Failed to resolve place details:', err.message)
+      setGeoError(true)
     }
+  } else {
+    setPinPos([suggestion.lat, suggestion.lng])
+    setResolvedAddress(
+      suggestion.address ? `${suggestion.name}, ${suggestion.address}` : suggestion.name
+    )
   }
+}
 
   const handleAccessibilityToggle = () => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -225,6 +247,7 @@ export default function Settings() {
 
   const handleSaveChanges = () => {
     setUserName(displayName.trim() || 'Guest')
+    setUserPhone(phone.trim())
 
     if (pinPos && resolvedAddress) {
       setManualLocation(pinPos[0], pinPos[1], resolvedAddress)
@@ -238,6 +261,7 @@ export default function Settings() {
     resetAll()
     clearManualLocation()
     setDisplayName('Guest')
+    setPhone('')
     setLocationQuery('')
     setPinPos(null)
     setResolvedAddress('')
@@ -274,13 +298,13 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* 1. Display Name */}
+      {/* 1. Profile — Username + Phone Number */}
       <div className="bg-white rounded-2xl px-6 py-5" style={{ boxShadow: '0 8px 28px rgba(0,0,0,0.13)' }}>
         <div className="mb-4">
           <div className="flex items-center gap-2.5 mb-0.5">
             <UserCircle2 size={20} style={{ color: '#2563EB' }} />
             <h2 className="text-base font-extrabold tracking-wide uppercase" style={{ color: '#1E2A4A' }}>
-              Your Name
+              Profile
             </h2>
           </div>
           <p className="text-xs font-semibold" style={{ color: '#2563EB', paddingLeft: '28px' }}>
@@ -290,19 +314,36 @@ export default function Settings() {
 
         <div className="mb-4" style={{ borderTop: '1px solid #E2E8F0' }} />
 
-        <div>
-          <label htmlFor="user-name" className="flex items-center gap-1.5 text-sm font-medium text-brand-text mb-1.5">
-            <UserCircle2 size={15} className="text-brand-subtext" />
-            Display Name
-          </label>
-          <input
-            id="user-name"
-            type="text"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="e.g. Aarmish"
-            className="w-full rounded-xl border border-brand-border px-4 py-2.5 text-sm text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-secondary"
-          />
+        <div className="flex flex-col gap-4">
+          <div>
+            <label htmlFor="user-name" className="flex items-center gap-1.5 text-sm font-medium text-brand-text mb-1.5">
+              <UserCircle2 size={15} className="text-brand-subtext" />
+              Username
+            </label>
+            <input
+              id="user-name"
+              type="text"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="e.g. Ahmed"
+              className="w-full rounded-xl border border-brand-border px-4 py-2.5 text-sm text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-secondary"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="user-phone" className="flex items-center gap-1.5 text-sm font-medium text-brand-text mb-1.5">
+              <Phone size={15} className="text-brand-subtext" />
+              Phone Number
+            </label>
+            <input
+              id="user-phone"
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="e.g. +92 300 1234567"
+              className="w-full rounded-xl border border-brand-border px-4 py-2.5 text-sm text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-secondary"
+            />
+          </div>
         </div>
       </div>
 
@@ -452,8 +493,7 @@ export default function Settings() {
           {/* Autocomplete dropdown — shows name + address, Google-Maps style */}
           {showSuggestions && suggestions.length > 0 && (
             <div
-              className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-xl border shadow-lg z-20 overflow-hidden"
-              style={{ borderColor: '#E5E7EB' }}
+className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-xl border shadow-lg z-[2000] overflow-hidden"              style={{ borderColor: '#E5E7EB' }}
             >
               {suggestions.map((s) => (
                 <button
@@ -569,6 +609,32 @@ export default function Settings() {
           </div>
         )}
       </div>
+
+{/* 4.5 Responder Mode switch */}
+<div
+  className="bg-white rounded-2xl border-2 px-5 py-4 flex items-center justify-between gap-4"
+  style={{ borderColor: '#FFFFFF', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}
+>
+  <div className="flex items-center gap-3 min-w-0">
+    <div
+      className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
+      style={{ backgroundColor: '#DCE7FA' }}
+    >
+      <ShieldCheck size={20} style={{ color: '#2563EB' }} />
+    </div>
+    <div className="min-w-0">
+      <p className="font-bold text-sm" style={{ color: '#1E2A4A' }}>Switch to Responder Mode</p>
+      <p className="text-xs text-brand-subtext mt-0.5">Accept and manage live emergency requests</p>
+    </div>
+  </div>
+  <button
+    onClick={handleSwitchToResponder}
+    className="shrink-0 text-xs font-semibold rounded-lg px-4 py-2.5 cursor-pointer transition-colors text-white"
+    style={{ backgroundColor: '#1E2A6E' }}
+  >
+    Switch
+  </button>
+</div>
 
       {/* 5. Reset + Save — bottom action row */}
       <div className="flex flex-col sm:flex-row gap-3">

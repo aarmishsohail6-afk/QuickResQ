@@ -35,12 +35,17 @@ export function getServiceIcon(type, options = {}) {
       ? `transform: rotate(${roundedHeading}deg); transform-origin: 50% 50%; transition: transform 0.15s linear;`
       : ''
 
+  // The pulse-wrap class (see index.css) animates a box-shadow ring around
+  // this div. box-shadow follows the element's own border-radius, so
+  // without one the pulse rendered as a square glow around the vehicle
+  // icon — border-radius: 9999px makes it a proper circular pulse instead.
   return L.divIcon({
     className: 'custom-service-marker',
     html: `
       <div class="${animated ? 'marker-pulse-wrap' : ''}" style="
         width: 64px;
         height: 64px;
+        border-radius: 9999px;
         display: flex;
         align-items: center;
         justify-content: center;

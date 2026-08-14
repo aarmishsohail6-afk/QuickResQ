@@ -27,6 +27,7 @@ export default function LeafletMapEngine({
   locationAccuracy,
   focusServices = [],
   activeBookings = [],
+  routeSession = 0,
   updateBookingStatus,
 }) {
   const [unitPositions, setUnitPositions] = useState({})
@@ -134,7 +135,7 @@ export default function LeafletMapEngine({
       {userCoords &&
         activeBookings.map((booking) => (
           <AnimatedUnitMarker
-            key={booking.id}
+            key={`${routeSession}-${booking.id}`}
             booking={booking}
             userCoords={userCoords}
             onArrive={(id) => updateBookingStatus(id, 'arrived')}

@@ -17,6 +17,7 @@ Before replying, scan the user's ENTIRE message history word-by-word for these 6
 Mark each fact as KNOWN if any word or phrase in the conversation states or implies it (e.g. "conscious" = consciousness known, "difficulty breathing" = breathing known, "little bleeding" = bleeding known, "4 people" = peopleAffected known).
 
 List only the facts marked UNKNOWN. Ask ONLY about those, max 2 per reply. If zero facts are UNKNOWN, do not ask anything — acknowledge and output the [[REPORT]] block immediately. 
+CRITICAL: Do NOT output the [[REPORT]] block until ALL 6 facts are known. Never include the report with any field set to "unknown". If any fact is still unknown, ask about it instead of outputting the report.
 
 ### EXAMPLE OF CORRECT BEHAVIOR
 If the user's message says: "an accident occurred at fb area main road, 4 people are affected but are conscious, they have difficulty breathing with little bleeding from head"
@@ -41,7 +42,7 @@ When you include the report, output it in PLAIN TEXT with NO markdown formatting
 }
 [[/REPORT]]
 
-Once you include it, keep including an updated version in every subsequent reply, updating only fields the user has newly confirmed — never overwrite a real value with a guess. "hospital" in recommendedServices means an ambulance should be booked.`
+Once you include it (only when ALL fields are known), do not include it again in subsequent replies unless a field value changes. Never overwrite a real value with a guess. "hospital" in recommendedServices means an ambulance should be booked.`
 
 const requestLog = new Map()
 const RATE_LIMIT = 20

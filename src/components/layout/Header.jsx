@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { Sun, MapPin, Wifi, WifiOff, Menu } from 'lucide-react'
 import { useSettingsStore } from '../../store/settingsStore'
 import { useBookingStore } from '../../store/bookingStore'
-
+import { useResponderStore } from '../../store/responderStore'
+import NotificationBell from '../notifications/NotificationBell'
 function getPakistanGreeting() {
   const hour = Number(
     new Intl.DateTimeFormat('en-US', {
@@ -19,8 +20,11 @@ function getPakistanGreeting() {
 }
 
 export default function Header({ onOpenMobileNav = () => {} }) {
-  const userName = useSettingsStore((s) => s.userName)
-  const userCoords = useBookingStore((s) => s.userCoords)
+   const userName = useSettingsStore((s) => s.userName)
+  const responderMode = useSettingsStore((s) => s.responderMode)
+   const userCoords = useBookingStore((s) => s.userCoords)
+  const responderName = useResponderStore((s) => s.responderName)
+  const responderId = useResponderStore((s) => s.responderId)
 
   const [greeting, setGreeting] = useState(getPakistanGreeting())
   const [isOnline, setIsOnline] = useState(navigator.onLine)
@@ -42,6 +46,8 @@ export default function Header({ onOpenMobileNav = () => {} }) {
   }, [])
 
   const gpsActive = Boolean(userCoords)
+  const displayName = responderMode ? (responderName || 'Responder') : userName
+  const initial = (displayName || 'G').trim().charAt(0).toUpperCase()
 
   return (
     <header className="w-full flex items-center justify-between gap-4 px-5 h-20 shrink-0 bg-navy-deep">
@@ -55,24 +61,42 @@ export default function Header({ onOpenMobileNav = () => {} }) {
           <Menu size={20} style={{ color: '#FFFFFF' }} />
         </button>
 
-        <div
-          className="hidden md:flex w-9 h-9 rounded-lg items-center justify-center shrink-0"
-          style={{ backgroundColor: '#1E2A6E' }}
-        >
-          <Sun size={17} style={{ color: '#FBBF24' }} />
-        </div>
+        {responderMode ? (
+          <div
+            className="hidden md:flex w-9 h-9 rounded-full items-center justify-center shrink-0 font-bold text-sm text-white"
+            style={{ backgroundColor: '#2563EB' }}
+          >
+            {initial}
+          </div>
+        ) : (
+          <div
+            className="hidden md:flex w-9 h-9 rounded-lg items-center justify-center shrink-0"
+            style={{ backgroundColor: '#1E2A6E' }}
+          >
+            <Sun size={17} style={{ color: '#FBBF24' }} />
+          </div>
+        )}
         <div className="min-w-0">
          <p className="text-sm font-semibold leading-tight whitespace-nowrap" style={{ color: '#FFFFFF' }}>
-            {greeting}<span className="hidden sm:inline">, {userName}</span> 👋
+            {greeting}<span className="hidden sm:inline">, {displayName}</span> 👋
           </p>
           <p className="text-[11px] leading-tight truncate" style={{ color: '#94A3B8' }}>
-            Stay safe. Tap for Help.
+            {responderMode ? (responderId || 'Responder ID pending') : 'Stay safe. Tap for Help.'}
           </p>
         </div>
       </div>
 
       {/* Right cluster — status pushed to the far right */}
       <div className="flex items-center gap-5 min-w-0">
+
+        {/* Notifications — always visible, sits before GPS status. Nudged left slightly. */}
+        <div className="-ml-1.5">
+          <NotificationBell />
+        </div>
+
+        {/* Vertical divider — bell to location, matches location-to-status divider below */}
+        <div className="hidden sm:block w-px h-8 shrink-0" style={{ backgroundColor: 'rgba(148, 163, 184, 0.35)' }} />
+
         {/* Location + GPS */}
         <div className="hidden sm:flex items-center gap-2">
           <MapPin size={20} style={{ color: '#94A3B8' }} />
@@ -89,7 +113,7 @@ export default function Header({ onOpenMobileNav = () => {} }) {
           </div>
         </div>
 
-        {/* Vertical divider — replaces the bell icon */}
+        {/* Vertical divider — location to status */}
         <div className="hidden sm:block w-px h-8 shrink-0" style={{ backgroundColor: 'rgba(148, 163, 184, 0.35)' }} />
 
         {/* Online / Offline status — anchored to the far right edge */}

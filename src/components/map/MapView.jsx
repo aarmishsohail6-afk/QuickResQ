@@ -21,13 +21,19 @@ const LEGEND_ITEMS = [
   },
   { label: 'Fire Station', imgSrc: fireIconAsset },
   { label: 'Police Station', imgSrc: policeIconAsset },
-  { label: 'Ambulance / Hospital', imgSrc: ambulanceIconAsset },
+  { label: 'Ambulance', imgSrc: ambulanceIconAsset },
   { label: 'Pharmacy', imgSrc: pharmacyIconAsset },
 ]
 
-export default function MapView({ height = '16rem', focusServices = [] }) {
+export default function MapView({
+  height = '16rem',
+  focusServices = [],
+  showActiveRoutes = false,
+  routeSession = 0,
+}) {
   const { userCoords, locationStatus, locationAccuracy, requestLocation, activeBookings, updateBookingStatus } = useBookingStore()
   const provider = useMapProvider()
+  const visibleBookings = showActiveRoutes ? activeBookings : []
 
   useEffect(() => {
     requestLocation()
@@ -75,20 +81,24 @@ export default function MapView({ height = '16rem', focusServices = [] }) {
 
       {provider === 'google' && (
         <GoogleMapView
+          key={`google-${routeSession}`}
           userCoords={userCoords}
           locationAccuracy={locationAccuracy}
           focusServices={focusServices}
-          activeBookings={activeBookings}
+          activeBookings={visibleBookings}
+          routeSession={routeSession}
           updateBookingStatus={updateBookingStatus}
         />
       )}
 
       {provider === 'leaflet' && (
         <LeafletMapEngine
+          key={`leaflet-${routeSession}`}
           userCoords={userCoords}
           locationAccuracy={locationAccuracy}
           focusServices={focusServices}
-          activeBookings={activeBookings}
+          activeBookings={visibleBookings}
+          routeSession={routeSession}
           updateBookingStatus={updateBookingStatus}
         />
       )}

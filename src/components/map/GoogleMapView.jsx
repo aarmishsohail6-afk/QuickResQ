@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
-import { GoogleMap, Marker, Polyline, Circle } from '@react-google-maps/api'
+import { useEffect, useRef, useState, useCallback } from 'react'
+import { GoogleMap, Marker, Polyline, Circle, OverlayView } from '@react-google-maps/api'
 import mockServices from '../../data/mockServices.json'
 import { getRoute } from '../../utils/routingEngine'
 import { useRouteAnimation } from '../../utils/useRouteAnimation'
@@ -29,22 +29,6 @@ const USER_PIN_SVG =
     </svg>
   `)
 
-// Wraps a PNG icon in a rotated SVG so a vehicle marker can point in its
-// direction of travel — Google's plain image Marker icons have no native
-// rotation option, unlike Leaflet's CSS-transform approach.
-function buildRotatedIconSvg(pngUrl, heading, size = 48) {
-  return (
-    'data:image/svg+xml;charset=UTF-8,' +
-    encodeURIComponent(`
-      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">
-        <g transform="rotate(${heading} ${size / 2} ${size / 2})">
-          <image href="${pngUrl}" width="${size}" height="${size}" />
-        </g>
-      </svg>
-    `)
-  )
-}
-
 function AnimatedGoogleUnit({ booking, userCoords, onArrive, onPositionUpdate, onRouteReady }) {
   const start = [booking.service.lat, booking.service.lng]
   const [route, setRoute] = useState(null)
@@ -62,6 +46,13 @@ function AnimatedGoogleUnit({ booking, userCoords, onArrive, onPositionUpdate, o
     })
     return () => {
       cancelled = true
+      // See identical note in AnimatedUnitMarker.jsx: without this reset,
+      // StrictMode's dev mount/cleanup/remount cycle permanently locks
+      // destinationRef on the discarded first invocation, and the real
+      // mount's getRoute call never fires.
+      if (destinationRef.current === userCoords) {
+        destinationRef.current = null
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userCoords])
@@ -76,19 +67,32 @@ function AnimatedGoogleUnit({ booking, userCoords, onArrive, onPositionUpdate, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position])
 
+  const iconUrl = typeIcons[booking.service.type]
   const roundedHeading = Math.round(heading / 10) * 10
-  const iconUrl = useMemo(
-    () => buildRotatedIconSvg(typeIcons[booking.service.type], roundedHeading, 48),
-    [booking.service.type, roundedHeading]
-  )
 
   if (!position) return null
 
   return (
-    <Marker
+    <OverlayView
       position={{ lat: position[0], lng: position[1] }}
-      icon={{ url: iconUrl, scaledSize: new window.google.maps.Size(48, 48) }}
-    />
+      mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}
+    >
+      <img
+        src={iconUrl}
+        alt=""
+        draggable={false}
+        style={{
+          width: 52,
+          height: 52,
+          objectFit: 'contain',
+          transform: `translate(-50%, -50%) rotate(${roundedHeading}deg)`,
+          transformOrigin: '50% 50%',
+          transition: 'transform 0.15s linear',
+          filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.35))',
+          pointerEvents: 'none',
+        }}
+      />
+    </OverlayView>
   )
 }
 
@@ -97,6 +101,7 @@ export default function GoogleMapView({
   locationAccuracy,
   focusServices = [],
   activeBookings = [],
+  routeSession = 0,
   updateBookingStatus,
 }) {
   const mapRef = useRef(null)
@@ -195,7 +200,7 @@ export default function GoogleMapView({
       {userCoords &&
         activeBookings.map((booking) => (
           <AnimatedGoogleUnit
-            key={booking.id}
+            key={`${routeSession}-${booking.id}`}
             booking={booking}
             userCoords={userCoords}
             onArrive={(id) => updateBookingStatus(id, 'arrived')}

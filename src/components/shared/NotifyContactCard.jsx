@@ -1,105 +1,121 @@
-import { useState, useEffect } from 'react'
-import { Mail, CheckCircle2, Loader2, AlertCircle } from 'lucide-react'
-import Card from './Card'
+import { useEffect, useRef } from 'react'
 import { useSettingsStore } from '../../store/settingsStore'
+import { useBookingStore } from '../../store/bookingStore'
+import { queueNotification } from '../../utils/notifyContactBatcher'
 
-export default function NotifyContactCard({ booking, userCoords }) {
+const NOTIFIED_IDS_KEY = 'quickresq-notified-booking-ids'
+
+// A plain in-memory ref (firedRef) only guards against double-firing
+// within the SAME mount — it resets to false every time this component
+// remounts. Since activeBookings is persisted via zustand/persist,
+// simply reloading the page remounts a NotifyContactCard for every
+// still-active booking, and the effect below would fire (and email)
+// again. This sessionStorage-backed set makes "already notified"
+// survive remounts/reloads, scoped to the current browser tab session.
+function loadNotifiedIds() {
+  if (typeof window === 'undefined') return new Set()
+  try {
+    const raw = window.sessionStorage.getItem(NOTIFIED_IDS_KEY)
+    return new Set(raw ? JSON.parse(raw) : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function markNotified(bookingId) {
+  if (typeof window === 'undefined') return
+  const ids = loadNotifiedIds()
+  ids.add(bookingId)
+  window.sessionStorage.setItem(NOTIFIED_IDS_KEY, JSON.stringify([...ids]))
+}
+
+export default function NotifyContactCard({
+  booking,
+  userCoords,
+  onStatusChange = () => {},
+}) {
   const { emergencyContacts, userName } = useSettingsStore()
-  const [status, setStatus] = useState('sending') // sending | sent | failed | no-contact
-  const [sentCount, setSentCount] = useState(0)
+  const { locationSource, manualAddress } = useBookingStore()
 
-  const contactsWithEmail = emergencyContacts.filter((c) => c.email && c.email.trim())
+  const firedRef = useRef(false)
+
+  const contactsWithEmail = emergencyContacts.filter(
+    (c) => c.email && c.email.trim()
+  )
+
+  useEffect(() => {
+    firedRef.current = false
+  }, [booking.id])
 
   useEffect(() => {
     if (contactsWithEmail.length === 0) {
-      setStatus('no-contact')
+      onStatusChange(booking.id, 'no-contact', 0)
       return
     }
-    if (!userCoords) return
 
-    let cancelled = false
+    if (!userCoords || firedRef.current) return
 
-    async function send() {
-      try {
-        const res = await fetch('/api/notify-contact', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contacts: contactsWithEmail.map((c) => ({ name: c.name, email: c.email })),
-            userName,
-            emergencyType: booking.service.type,
-            lat: userCoords[0],
-            lng: userCoords[1],
-            etaMinutes: booking.service.etaMinutes ?? '—',
-          }),
-        })
-        const data = await res.json().catch(() => ({}))
-
-        if (!cancelled) {
-          setSentCount(data.sentCount || 0)
-          setStatus(res.ok ? 'sent' : 'failed')
-        }
-      } catch {
-        if (!cancelled) setStatus('failed')
-      }
+    // Already emailed for this booking in an earlier mount (e.g. before a
+    // page reload) — don't send again, just report it as already sent.
+    if (loadNotifiedIds().has(booking.id)) {
+      firedRef.current = true
+      onStatusChange(booking.id, 'sent', 0)
+      return
     }
 
-    send()
+    firedRef.current = true
+    let cancelled = false
+
+    const savedLocation =
+      locationSource === 'manual'
+        ? {
+            address: manualAddress || null,
+            lat: userCoords?.[0] ?? null,
+            lng: userCoords?.[1] ?? null,
+          }
+        : null
+
+    onStatusChange(booking.id, 'sending', 0)
+
+    queueNotification({
+      booking,
+      contacts: contactsWithEmail.map((c) => ({
+        name: c.name,
+        email: c.email,
+      })),
+      userName,
+      userCoords,
+      savedLocation,
+    })
+      .then(({ ok, data }) => {
+        if (cancelled) return
+
+        if (ok) {
+          markNotified(booking.id)
+        }
+
+        // Persistent notification for the whole batch is created once in
+        // Home.jsx (see the notifyStatuses effect there), not per booking —
+        // this just reports this booking's own send result upward.
+        onStatusChange(
+          booking.id,
+          ok ? 'sent' : 'failed',
+          data.sentCount || 0
+        )
+      })
+
+      .catch(() => {
+        if (!cancelled) {
+          onStatusChange(booking.id, 'failed', 0)
+        }
+      })
+
     return () => {
       cancelled = true
     }
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [booking.id])
+  }, [booking.id, locationSource, manualAddress, userCoords])
 
-  if (status === 'no-contact') {
-    return (
-      <Card className="border-brand-warning bg-amber-50 text-xs text-brand-text py-3">
-        No emergency contact email set — add one in Settings to enable auto-notify.
-      </Card>
-    )
-  }
-
-  const singleContactName = contactsWithEmail[0]?.name || contactsWithEmail[0]?.email
-
-  return (
-    <Card className="flex items-start gap-3 py-3">
-      <div
-        className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
-        style={{ backgroundColor: status === 'failed' ? '#FEE2E2' : '#DCFCE7' }}
-      >
-        {status === 'sending' && <Loader2 size={16} className="animate-spin text-brand-subtext" />}
-        {status === 'sent' && <CheckCircle2 size={16} className="text-brand-success" />}
-        {status === 'failed' && <AlertCircle size={16} className="text-brand-danger" />}
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 mb-0.5">
-          <Mail size={13} className="text-brand-subtext shrink-0" />
-          <p className="text-xs font-semibold text-brand-subtext">Email Notification</p>
-        </div>
-
-        {status === 'sending' && (
-          <p className="text-sm text-brand-text">
-            Notifying {contactsWithEmail.length > 1 ? `${contactsWithEmail.length} emergency contacts` : singleContactName || 'your contact'}…
-          </p>
-        )}
-        {status === 'sent' && (
-          <p className="text-sm text-brand-text">
-            {sentCount > 1 ? (
-              <span className="font-semibold">{sentCount} contacts notified</span>
-            ) : (
-              <>
-                Email sent to <span className="font-semibold">{singleContactName}</span>
-              </>
-            )}
-          </p>
-        )}
-        {status === 'failed' && (
-          <p className="text-sm text-brand-text">
-            Couldn't send emergency emails right now. Please check contact addresses in Settings.
-          </p>
-        )}
-      </div>
-    </Card>
-  )
+  return null
 }
