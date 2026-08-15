@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { GoogleMap, Marker, Polyline, Circle, OverlayView } from '@react-google-maps/api'
+import { useMapProviderKey } from '../../utils/mapProvider'
 import mockServices from '../../data/mockServices.json'
 import { getRoute } from '../../utils/routingEngine'
 import { useRouteAnimation } from '../../utils/useRouteAnimation'
@@ -105,6 +106,7 @@ export default function GoogleMapView({
   updateBookingStatus,
 }) {
   const mapRef = useRef(null)
+  const providerKey = useMapProviderKey()
   const [unitRoutes, setUnitRoutes] = useState({})
 
   const center = userCoords ? { lat: userCoords[0], lng: userCoords[1] } : DEFAULT_CENTER
@@ -139,6 +141,7 @@ export default function GoogleMapView({
 
   return (
     <GoogleMap
+      key={providerKey}
       onLoad={onLoad}
       center={center}
       zoom={DEFAULT_ZOOM}

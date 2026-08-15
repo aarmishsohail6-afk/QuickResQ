@@ -290,8 +290,7 @@ if (incomingReport && isReportComplete(incomingReport)) {
   const isFreshChat = messages.length === 1
 
   return (
-    <div className="w-full flex flex-col" style={{ backgroundColor: '#D1E5FF', minHeight: '100vh' }}>
-      <div className="px-4 pt-3 sm:pt-6">
+<div className="w-full flex flex-col" style={{ backgroundColor: '#D1E5FF', height: '100vh', overflow: 'hidden' }}>      <div className="px-4 pt-3 sm:pt-6">
         <div
           className="rounded-2xl border px-5 py-4 flex flex-col lg:flex-row lg:items-center gap-4"
           style={{ backgroundColor: '#F3F8FF', borderColor: '#DCE7FA' }}
@@ -435,8 +434,8 @@ if (incomingReport && isReportComplete(incomingReport)) {
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-3">
-            {isFreshChat ? (
+<div className="flex-1 overflow-y-auto chat-scroll px-4 py-4 flex flex-col gap-3">
+              {isFreshChat ? (
              <div
   style={{
     width: '100%',

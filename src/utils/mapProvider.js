@@ -1,67 +1,86 @@
 import { useEffect, useState } from 'react'
 
-let loadPromise = null
 let cachedStatus = null // 'ready' | 'error'
+let keyVersion = 0
 
-// Every mounted useMapProvider() instance registers a listener here so
-// that a failure detected by ONE map (e.g. gm_authFailure firing while
-// the Home page map is open) immediately flips EVERY other mounted map
-// (Pharmacy, Disaster, Settings, etc.) to Leaflet too — not just the one
-// that happened to trigger it, and not just future mounts.
 const listeners = new Set()
 
 function notifyListeners(status) {
+  keyVersion += 1
+  cachedStatus = status === 'google' ? 'ready' : status === 'leaflet' ? 'error' : null
   listeners.forEach((fn) => fn(status))
 }
 
 const SCRIPT_ID = 'google-maps-script'
 const LOAD_TIMEOUT_MS = 6000
 
-function loadGoogleMapsScript() {
-  if (loadPromise) return loadPromise
+function getApiKeys() {
+  const keys = [
+    import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
+    import.meta.env.VITE_GOOGLE_MAPS_API_KEY_2,
+  ].filter(Boolean)
+  console.log('[map-provider] Available keys:', keys.length, keys.map(k => k ? k.slice(0, 8) + '...' : 'MISSING'))
+  return keys
+}
 
-  loadPromise = new Promise((resolve, reject) => {
-    const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY
+function cleanupGoogleScript() {
+  const existing = document.getElementById(SCRIPT_ID)
+  if (existing) existing.remove()
+  if (window.google) delete window.google
+  window.gm_authFailure = undefined
+  window.__onGoogleMapsLoad = undefined
+}
 
-    if (!apiKey) {
-      reject(new Error('Missing VITE_GOOGLE_MAPS_API_KEY'))
-      return
-    }
+let attemptIndex = 0
+let settledThisAttempt = false // becomes true once THIS attempt's script.onload/onerror/timeout fires
+let lateFailureTriggered = false // guards against gm_authFailure firing twice for the same attempt
 
-    // CRITICAL: Google does NOT throw a catchable JS error for auth/billing/
-    // quota failures (InvalidKeyMapError, RefererNotAllowedMapError,
-    // ExpiredKeyMapError, OverQuotaMapError, ApiNotActivatedMapError, etc).
-    // Instead it calls this global callback — AFTER the script has already
-    // loaded successfully — and then paints its own "error page" directly
-    // into the map <div>, replacing whatever was there. Because that
-    // happens post-load, script.onerror and the load promise's .catch()
-    // below never see it, which is exactly why quota failures were
-    // previously showing a broken Google error screen instead of quietly
-    // falling back to Leaflet. Registering this hook is what actually
-    // catches that case.
+function tryKey(keyIndex) {
+  const apiKeys = getApiKeys()
+  const apiKey = apiKeys[keyIndex]
+  if (!apiKey) return Promise.resolve(false) // no more keys
+
+  attemptIndex = keyIndex
+  settledThisAttempt = false
+  lateFailureTriggered = false
+
+  return new Promise((resolveAttempt) => {
+    // Fires either immediately (bad key detected right away) OR AFTER the
+    // script already called __onGoogleMapsLoad successfully (Google's known
+    // behavior: it reports load success first, then separately flags an
+    // auth/billing/quota problem). We must handle BOTH cases — that's why
+    // this can trigger a retry even when settledThisAttempt is already true.
     window.gm_authFailure = () => {
-      console.warn('[map-provider] Google Maps auth/quota failure — falling back to Leaflet')
-      cachedStatus = 'error'
-      notifyListeners('leaflet')
+      if (lateFailureTriggered) return
+      lateFailureTriggered = true
+      console.warn(`[map-provider] Key #${keyIndex + 1} auth/quota failure (settled=${settledThisAttempt})`)
+      cleanupGoogleScript()
+      resolveAttempt(false)
     }
 
-    if (window.google?.maps) {
-      resolve(window.google.maps)
-      return
-    }
-    const existing = document.getElementById(SCRIPT_ID)
-    if (existing) {
-      existing.addEventListener('load', () => resolve(window.google?.maps))
-      existing.addEventListener('error', () => reject(new Error('Google Maps script failed to load')))
-      return
-    }
-
-    const timeout = setTimeout(() => reject(new Error('Google Maps load timed out')), LOAD_TIMEOUT_MS)
+    const timeout = setTimeout(() => {
+      if (settledThisAttempt || lateFailureTriggered) return
+      settledThisAttempt = true
+      console.warn(`[map-provider] Key #${keyIndex + 1} load timed out`)
+      cleanupGoogleScript()
+      resolveAttempt(false)
+    }, LOAD_TIMEOUT_MS)
 
     window.__onGoogleMapsLoad = () => {
+      if (lateFailureTriggered) return
+      settledThisAttempt = true
       clearTimeout(timeout)
-      if (window.google?.maps) resolve(window.google.maps)
-      else reject(new Error('Google Maps loaded but window.google.maps missing'))
+      if (window.google?.maps) {
+        // Looks successful — but gm_authFailure may STILL fire moments from
+        // now if this key is actually invalid/over quota. We wait a short
+        // grace period before declaring this key genuinely good.
+        setTimeout(() => {
+          if (!lateFailureTriggered) resolveAttempt(true)
+        }, 400)
+      } else {
+        cleanupGoogleScript()
+        resolveAttempt(false)
+      }
     }
 
     const script = document.createElement('script')
@@ -70,34 +89,55 @@ function loadGoogleMapsScript() {
     script.async = true
     script.defer = true
     script.onerror = () => {
+      if (lateFailureTriggered) return
+      settledThisAttempt = true
       clearTimeout(timeout)
-      reject(new Error('Google Maps script tag failed (network/blocked/invalid key)'))
+      console.warn(`[map-provider] Key #${keyIndex + 1} script tag failed`)
+      cleanupGoogleScript()
+      resolveAttempt(false)
     }
     document.head.appendChild(script)
   })
-
-  return loadPromise
 }
 
-/**
- * Runtime provider detection: tries Google Maps first, and on ANY failure
- * (missing/invalid key, quota exceeded, disabled key, billing issue,
- * network failure, timeout, script blocked, OR a post-load auth/quota
- * failure reported via window.gm_authFailure) silently and automatically
- * resolves to 'leaflet' instead — no user-facing error, no blank map, no
- * Google error overlay left on screen.
- *
- * The result is cached module-wide so every map on the page agrees on the
- * same active provider without re-attempting the load per component, AND
- * every currently-mounted map is subscribed via `listeners` so a failure
- * detected at any point in the app's lifetime (not just at initial load)
- * flips all of them to Leaflet together, in the same render pass — this
- * is what makes the fallback feel instant and unnoticed rather than a
- * flash of a broken map.
- */
+async function loadWithFallback() {
+  const apiKeys = getApiKeys()
+
+  for (let i = 0; i < apiKeys.length; i++) {
+    if (i > 0) {
+      // Switching keys: tell every consumer to unmount their Google map NOW
+      // (before we touch window.google again), so no mounted <Marker>/
+      // <Polyline> is left holding a stale reference when we clean up.
+      notifyListeners('loading')
+      await new Promise((r) => setTimeout(r, 50))
+    }
+
+    const success = await tryKey(i)
+    if (success) return true
+  }
+
+  return false
+}
+
+let inFlight = null
+
+function startLoad() {
+  if (inFlight) return inFlight
+  inFlight = loadWithFallback().then((success) => {
+    if (success) {
+      notifyListeners('google')
+    } else {
+      console.warn('[map-provider] All Google Maps keys failed, falling back to Leaflet')
+      notifyListeners('leaflet')
+    }
+    inFlight = null
+  })
+  return inFlight
+}
+
 export function useMapProvider() {
   const [provider, setProvider] = useState(
-    cachedStatus === 'error' ? 'leaflet' : cachedStatus === 'ready' ? 'google' : 'loading'
+    cachedStatus === 'ready' ? 'google' : cachedStatus === 'error' ? 'leaflet' : 'loading'
   )
 
   useEffect(() => {
@@ -109,20 +149,7 @@ export function useMapProvider() {
     } else if (cachedStatus === 'error') {
       setProvider('leaflet')
     } else {
-      loadGoogleMapsScript()
-        .then(() => {
-          // A gm_authFailure may have fired while the script was still
-          // resolving (race between load success and an immediate auth
-          // rejection) — don't clobber an error status that already won.
-          if (cachedStatus === 'error') return
-          cachedStatus = 'ready'
-          setProvider('google')
-        })
-        .catch((err) => {
-          console.warn('[map-provider] Falling back to Leaflet:', err.message)
-          cachedStatus = 'error'
-          notifyListeners('leaflet')
-        })
+      startLoad()
     }
 
     return () => {
@@ -131,4 +158,20 @@ export function useMapProvider() {
   }, [])
 
   return provider // 'loading' | 'google' | 'leaflet'
+}
+
+/**
+ * Increments whenever the active key/provider changes. Pass as a `key` prop
+ * on any <GoogleMap> so React fully remounts it after a key switch.
+ */
+export function useMapProviderKey() {
+  const [version, setVersion] = useState(keyVersion)
+
+  useEffect(() => {
+    const listener = () => setVersion(keyVersion)
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }, [])
+
+  return version
 }

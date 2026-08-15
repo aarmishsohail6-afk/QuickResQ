@@ -8,6 +8,7 @@ import { useResponderStore } from '../store/responderStore'
 import ChatBubble from '../components/chat/ChatBubble'
 import TypingIndicator from '../components/chat/TypingIndicator'
 import { createTypingNotifier, subscribeToTyping } from '../utils/typingChannel'
+import { uploadToCloudinary } from '../utils/cloudinaryUpload'
 
 const TYPE_META = {
   fire: { icon: Flame, label: 'Fire Emergency', bg: '#DC2626' },
@@ -15,7 +16,7 @@ const TYPE_META = {
   hospital: { icon: HeartPulse, label: 'Medical Emergency', bg: '#16A34A' },
 }
 
-const QUICK_CHIPS = ['We are nearby', 'Please stay where you are', 'Move to a safe location', 'We have arrived', 'Please come outside']
+const QUICK_CHIPS = ['We are nearby', 'Move to a safe location', 'We have arrived', 'Please come outside']
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024
@@ -58,16 +59,24 @@ export default function ReporterChatPage() {
   const [errorMsg, setErrorMsg] = useState(null)
   const [failedSend, setFailedSend] = useState(null)
   const [userTyping, setUserTyping] = useState(false)
+  const [isInputFocused, setIsInputFocused] = useState(false)
+  const [isUploading, setIsUploading] = useState(false)
   const scrollRef = useRef(null)
   const fileInputRef = useRef(null)
   const typingNotifierRef = useRef(null)
 
   const authorized = conversation && responderId ? isResponderAuthorized(conversationId, responderId) : false
 
+  // IMPORTANT: do NOT put `conversation` itself in this dependency array.
+  // markConversationRead() always returns a new conversation object
+  // reference (spread), so including the object here re-triggers this
+  // effect on every call -> infinite loop ("Maximum update depth
+  // exceeded"). conversationId + authorized are enough to decide whether
+  // to mark as read.
   useEffect(() => {
-    if (conversation && authorized) markConversationRead(conversationId, 'responder')
+    if (authorized) markConversationRead(conversationId, 'responder')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId, conversation, authorized])
+  }, [conversationId, authorized])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -75,8 +84,10 @@ export default function ReporterChatPage() {
 
   // Typing indicator: announce this responder's typing state and listen for
   // the reporter's. Ephemeral only — never touches chatStore/localStorage.
+  // Same rule as the effect above: keep `conversation` OUT of this
+  // dependency array — see the comment there for why.
   useEffect(() => {
-    if (!conversation || !authorized) return
+    if (!authorized) return
     typingNotifierRef.current = createTypingNotifier(conversationId, 'responder')
     const unsubscribe = subscribeToTyping(conversationId, 'user', setUserTyping)
     return () => {
@@ -85,7 +96,7 @@ export default function ReporterChatPage() {
       setUserTyping(false)
       unsubscribe()
     }
-  }, [conversationId, conversation, authorized])
+  }, [conversationId, authorized])
 
   if (!conversation || !authorized) {
     return <UnavailableState onBack={() => navigate('/')} />
@@ -95,7 +106,15 @@ export default function ReporterChatPage() {
   const Icon = meta.icon
   const isClosed = conversation.status === 'closed' || request?.status === 'Completed'
 
-  const handleFileSelect = (e) => {
+  // Navigates back to the same emergency request. Uses forward navigation
+  // (not navigate(-1)) with state, so ResponderDashboard can pick up
+  // returnRequestId in its location.state effect and restore the detail
+  // view instead of resetting to the list.
+  const goBackToRequest = () => {
+    navigate('/responder', { state: { returnRequestId: conversation.bookingId } })
+  }
+
+  const handleFileSelect = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
     if (!ACCEPTED_TYPES.includes(file.type)) {
@@ -111,7 +130,15 @@ export default function ReporterChatPage() {
       return
     }
     setErrorMsg(null)
-    setAttachment({ url: URL.createObjectURL(file), type: isImage ? 'image' : 'video' })
+    setIsUploading(true)
+    try {
+      const url = await uploadToCloudinary(file)
+      setAttachment({ url, type: isImage ? 'image' : 'video' })
+    } catch (err) {
+      setErrorMsg(err.message || 'Upload failed. Please try again.')
+    } finally {
+      setIsUploading(false)
+    }
     e.target.value = ''
   }
 
@@ -167,7 +194,7 @@ export default function ReporterChatPage() {
         style={{ backgroundColor: '#F3F8FF', borderColor: '#DCE7FA' }}
       >
         <button
-          onClick={() => navigate(-1)}
+          onClick={goBackToRequest}
           className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 cursor-pointer"
           style={{ backgroundColor: '#1E2A6E' }}
           aria-label="Back to emergency"
@@ -188,13 +215,13 @@ export default function ReporterChatPage() {
             </span>
             <span className="inline-flex items-center gap-1 font-semibold shrink-0" style={{ color: isClosed ? '#64748B' : '#16A34A' }}>
               <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: isClosed ? '#94A3B8' : '#16A34A' }} />
-              {isClosed ? 'Closed' : 'Active'}
+              {isClosed ? 'Inactive' : 'Active'}
             </span>
           </div>
         </div>
       </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto py-4 flex flex-col gap-3">
+      <div ref={scrollRef} className="chat-scroll flex-1 overflow-y-auto py-4 flex flex-col gap-3">
         {grouped.length === 0 && (
           <p className="text-center text-xs text-brand-subtext mt-8">No messages yet.</p>
         )}
@@ -221,12 +248,16 @@ export default function ReporterChatPage() {
         </div>
       ) : (
         <div className="shrink-0 flex flex-col gap-2 pt-2">
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          {/* Quick-reply chips: horizontal scroll strip so long labels never
+              overflow their pill. shrink-0 + whitespace-nowrap keeps each
+              chip's text intact; chat-scroll gives the row the same styled
+              scrollbar used elsewhere in the app. */}
+          <div className="flex gap-2 overflow-x-auto chat-scroll pb-1">
             {QUICK_CHIPS.map((chip) => (
               <button
                 key={chip}
                 onClick={() => handleSend(chip)}
-                className="shrink-0 text-xs font-semibold rounded-full px-3 py-1.5 border cursor-pointer whitespace-nowrap"
+                className="shrink-0 text-center text-xs font-semibold rounded-full px-3 py-1.5 border cursor-pointer whitespace-nowrap"
                 style={{ borderColor: '#DCE7FA', color: '#2563EB', backgroundColor: '#F3F8FF' }}
               >
                 {chip}
@@ -235,6 +266,9 @@ export default function ReporterChatPage() {
           </div>
 
           {errorMsg && <p className="text-xs font-semibold" style={{ color: '#DC2626' }}>{errorMsg}</p>}
+          {isUploading && (
+            <p className="text-xs font-semibold" style={{ color: '#2563EB' }}>Uploading attachment…</p>
+          )}
           {failedSend && (
             <div className="flex items-center justify-between text-xs font-semibold rounded-xl px-3 py-2" style={{ backgroundColor: '#FEE2E2', color: '#B91C1C' }}>
               <span>Message failed to send.</span>
@@ -259,10 +293,14 @@ export default function ReporterChatPage() {
             </div>
           )}
 
-          <div className="rounded-2xl border px-3 py-2 flex items-center gap-2" style={{ borderColor: '#E5E7EB', backgroundColor: '#FFFFFF' }}>
+          <div
+            className="rounded-2xl border px-3 py-2 flex items-center gap-2 transition-colors"
+            style={{ borderColor: isInputFocused ? '#1F5EFF' : '#E5E7EB', backgroundColor: '#FFFFFF' }}
+          >
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 cursor-pointer hover:bg-brand-surface"
+              disabled={isUploading}
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 cursor-pointer hover:bg-brand-surface disabled:opacity-40 disabled:cursor-not-allowed"
               aria-label="Attach media"
             >
               <Paperclip size={18} style={{ color: '#64748B' }} />
@@ -278,12 +316,14 @@ export default function ReporterChatPage() {
               value={draft}
               onChange={(e) => handleDraftChange(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+              onFocus={() => setIsInputFocused(true)}
+              onBlur={() => setIsInputFocused(false)}
               placeholder="Type a message..."
               className="flex-1 text-sm outline-none bg-transparent min-w-0"
             />
             <button
               onClick={() => handleSend()}
-              disabled={!draft.trim() && !attachment}
+              disabled={(!draft.trim() && !attachment) || isUploading}
               className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               style={{ backgroundColor: '#2563EB' }}
               aria-label="Send"

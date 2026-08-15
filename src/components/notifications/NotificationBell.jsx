@@ -3,9 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import { Bell, CheckCheck } from 'lucide-react'
 import { useNotificationStore } from '../../store/notificationStore'
 import { useSettingsStore } from '../../store/settingsStore'
+import { useChatStore } from '../../store/chatStore'
 import { getNotificationIcon, formatNotificationTime } from '../../utils/notificationTypes'
 
 // Optional: if a notification is tied to a page, clicking it can jump there.
+// Static paths for most types. 'chat' is handled specially in
+// resolveNotificationRoute below since the same relatedType is used for
+// both the citizen and responder side of a conversation — the destination
+// depends on which side the current viewer is on.
 const RELATED_TYPE_ROUTES = {
   'pharmacy-order': '/pharmacy',
   emergency: '/',
@@ -20,7 +25,6 @@ const THEME = {
   itemUnreadBg: 'rgba(255,255,255,0.04)',
   heading: '#F97316',      // burnt orange — "Notifications" label
   markAllRead: '#F97316',  // orange — "Mark all as read"
-
   title: '#FFFFFF',        // notification title — white bold
   message: '#FFFFFF',      // notification summary — white
   time: '#94A3B8',         // grey — timestamp
@@ -37,6 +41,7 @@ export default function NotificationBell() {
   const notifications = useNotificationStore((s) => s.notifications)
   const markNotificationAsRead = useNotificationStore((s) => s.markNotificationAsRead)
   const markAllNotificationsAsRead = useNotificationStore((s) => s.markAllNotificationsAsRead)
+  const conversations = useChatStore((s) => s.conversations)
 
   const [open, setOpen] = useState(false)
   const wrapperRef = useRef(null)
@@ -67,11 +72,27 @@ export default function NotificationBell() {
     }
   }, [open])
 
+  // Chat notifications share one relatedType ('chat') for both sides of a
+  // conversation, so the destination page depends on whether the current
+  // viewer (userId, from settingsStore) is the conversation's citizen
+  // (userId) or its responder (responderId) — not on the notification data
+  // alone.
+  const resolveNotificationRoute = (notification) => {
+    if (notification.relatedType === 'chat') {
+      const convo = conversations[notification.relatedId]
+      if (!convo) return null
+      if (convo.userId === userId) return `/responder-chat/${convo.id}`
+      if (convo.responderId === userId) return `/reporter-chat/${convo.id}`
+      return null
+    }
+    return RELATED_TYPE_ROUTES[notification.relatedType] || null
+  }
+
   const handleNotificationClick = (notification) => {
     if (!notification.read) {
       markNotificationAsRead(notification.id, userId)
     }
-    const route = RELATED_TYPE_ROUTES[notification.relatedType]
+    const route = resolveNotificationRoute(notification)
     if (route) {
       setOpen(false)
       navigate(route)

@@ -18,7 +18,7 @@ import { MapContainer, TileLayer, Marker, Polyline, ZoomControl, useMap } from "
 import { GoogleMap, Marker as GMarker, Polyline as GPolyline } from "@react-google-maps/api";
 import L from "leaflet";
 import { useBookingStore } from "../store/bookingStore";
-import { useMapProvider } from "../utils/mapProvider";
+import { useMapProvider, useMapProviderKey } from "../utils/mapProvider";
 import { getUserLocationIcon } from "../utils/leafletIcons";
 import { getRoute } from "../utils/routingEngine";
 
@@ -374,6 +374,7 @@ function LeafletResponderMap({ userCoords, emergencyPos, route }) {
 
 function GoogleResponderMap({ userCoords, emergencyPos, route }) {
   const mapRef = useRef(null);
+  const providerKey = useMapProviderKey();
   const onLoad = useCallback((map) => {
     mapRef.current = map;
   }, []);
@@ -395,6 +396,7 @@ function GoogleResponderMap({ userCoords, emergencyPos, route }) {
 
   return (
     <GoogleMap
+      key={providerKey}
       onLoad={onLoad}
       center={{ lat: emergencyPos[0], lng: emergencyPos[1] }}
       zoom={14}

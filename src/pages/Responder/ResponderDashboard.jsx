@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { MapContainer, TileLayer, Marker, Polyline, Popup, ZoomControl } from 'react-leaflet'
 import L from 'leaflet'
 import {
@@ -16,6 +16,7 @@ import mockServices from '../../data/mockServices.json'
 import { MessageCircle } from 'lucide-react'
 import { useChatStore } from '../../store/chatStore'
 
+
 const TYPE_META = {
   Fire: { icon: Flame, bg: '#DC2626', label: 'Fire Emergency' },
   Police: { icon: ShieldCheck, bg: '#2563EB', label: 'Police Assistance' },
@@ -30,6 +31,7 @@ const PRIORITY_STYLE = {
 
 // Shared hover treatment for the detail-view action buttons: a soft grey shadow on hover.
 const ACTION_HOVER_CLASS = 'transition-shadow duration-200 hover:shadow-[0_6px_18px_rgba(0,0,0,0.18)]'
+
 
 // Normalizes phone strings for comparison (strips spaces/dashes) so the
 // responder's saved contact number can be matched against mockServices.json
@@ -170,6 +172,7 @@ function StatusTimeline({ statusUpdates, reportedAt }) {
 
 export default function ResponderDashboard() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { contactNumber } = useResponderStore()
   const allRequests = useRequestStore((s) => s.requests)
   const markArrivedInStore = useRequestStore((s) => s.markArrived)
@@ -192,7 +195,9 @@ const openReporterChat = (req) => {
     serviceType: req.type === 'Ambulance' ? 'hospital' : req.type.toLowerCase(),
     serviceName: myService.name,
   })
-  if (conversation) navigate(`/reporter-chat/${conversation.id}`)
+  if (conversation) {
+    navigate(`/reporter-chat/${conversation.id}`, { state: { returnRequestId: req.id } })
+  }
 }
 
   // Only requests booked specifically for that station. Matched primarily by
@@ -216,6 +221,15 @@ const openReporterChat = (req) => {
   const [shareCopied, setShareCopied] = useState(false)
   const provider = useMapProvider()
   const [route, setRoute] = useState(null)
+
+  // Restore the previously-open request detail view when returning from the
+// reporter chat page (which passes returnRequestId in navigation state).
+useEffect(() => {
+  if (location.state?.returnRequestId) {
+    setSelectedId(location.state.returnRequestId)
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [location.state])
 
   const selected = requests.find((r) => r.id === selectedId) || null
 

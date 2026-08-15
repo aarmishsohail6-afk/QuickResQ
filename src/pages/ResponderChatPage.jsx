@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Flame, ShieldCheck, HeartPulse, Paperclip, Send, X, MapPin } from 'lucide-react'
+import { ArrowLeft, Flame, ShieldCheck, HeartPulse, Paperclip, Send, X } from 'lucide-react'
 import { useChatStore } from '../store/chatStore'
 import { useSettingsStore } from '../store/settingsStore'
 import { useRequestStore } from '../store/requestStore'
 import ChatBubble from '../components/chat/ChatBubble'
 import TypingIndicator from '../components/chat/TypingIndicator'
 import { createTypingNotifier, subscribeToTyping } from '../utils/typingChannel'
+import { uploadToCloudinary } from '../utils/cloudinaryUpload'
 
 const TYPE_META = {
   fire: { icon: Flame, label: 'Fire Responder', bg: '#DC2626' },
@@ -48,16 +49,23 @@ export default function ResponderChatPage() {
   const [errorMsg, setErrorMsg] = useState(null)
   const [failedSend, setFailedSend] = useState(null)
   const [responderTyping, setResponderTyping] = useState(false)
+  const [isUploading, setIsUploading] = useState(false)
   const scrollRef = useRef(null)
   const fileInputRef = useRef(null)
   const typingNotifierRef = useRef(null)
 
   const authorized = conversation ? isUserAuthorized(conversationId, userId) : false
 
+  // IMPORTANT: do NOT put `conversation` itself in this dependency array.
+  // markConversationRead() always returns a new conversation object
+  // reference (spread), so including the object here re-triggers this
+  // effect on every call -> infinite loop ("Maximum update depth
+  // exceeded"). conversationId + authorized are enough to decide whether
+  // to mark as read.
   useEffect(() => {
-    if (conversation && authorized) markConversationRead(conversationId, 'user')
+    if (authorized) markConversationRead(conversationId, 'user')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId, conversation, authorized])
+  }, [conversationId, authorized])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -65,8 +73,10 @@ export default function ResponderChatPage() {
 
   // Typing indicator: announce this user's typing state and listen for the
   // responder's. Ephemeral only — never touches chatStore/localStorage.
+  // Same rule as the effect above: keep `conversation` OUT of this
+  // dependency array — see the comment there for why.
   useEffect(() => {
-    if (!conversation || !authorized) return
+    if (!authorized) return
     typingNotifierRef.current = createTypingNotifier(conversationId, 'user')
     const unsubscribe = subscribeToTyping(conversationId, 'responder', setResponderTyping)
     return () => {
@@ -75,17 +85,17 @@ export default function ResponderChatPage() {
       setResponderTyping(false)
       unsubscribe()
     }
-  }, [conversationId, conversation, authorized])
+  }, [conversationId, authorized])
 
   if (!conversation || !authorized) {
-    return <UnavailableState onBack={() => navigate('/')} />
+    return <UnavailableState onBack={() => navigate('/inbox')} />
   }
 
   const meta = TYPE_META[conversation.serviceType] || TYPE_META.hospital
   const Icon = meta.icon
   const isClosed = conversation.status === 'closed' || request?.status === 'Completed'
 
-  const handleFileSelect = (e) => {
+  const handleFileSelect = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
     if (!ACCEPTED_TYPES.includes(file.type)) {
@@ -101,7 +111,15 @@ export default function ResponderChatPage() {
       return
     }
     setErrorMsg(null)
-    setAttachment({ url: URL.createObjectURL(file), type: isImage ? 'image' : 'video' })
+    setIsUploading(true)
+    try {
+      const url = await uploadToCloudinary(file)
+      setAttachment({ url, type: isImage ? 'image' : 'video' })
+    } catch (err) {
+      setErrorMsg(err.message || 'Upload failed. Please try again.')
+    } finally {
+      setIsUploading(false)
+    }
     e.target.value = ''
   }
 
@@ -153,27 +171,16 @@ export default function ResponderChatPage() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-4 flex flex-col" style={{ height: 'calc(100dvh - 5rem)' }}>
       <ChatHeader
-        onBack={() => navigate('/')}
+        onBack={() => navigate('/inbox')}
         Icon={Icon}
         color={meta.bg}
         title={meta.label}
         subtitle={`Responder: ${conversation.serviceName || conversation.responderId}`}
-        statusLabel={isClosed ? 'Closed' : request?.status === 'Completed' ? 'Arrived' : 'En Route'}
+        statusLabel={isClosed ? 'Inactive' : 'Active'}
         isClosed={isClosed}
       />
 
-      {request?.emergencyPos && (
-        <button
-          onClick={() => navigate('/')}
-          className="shrink-0 mt-2 flex items-center gap-2 text-xs font-semibold rounded-xl px-3 py-2 border w-fit cursor-pointer hover:bg-brand-surface"
-          style={{ borderColor: '#DCE7FA', color: '#2563EB' }}
-        >
-          <MapPin size={13} />
-          View Emergency Location on Map
-        </button>
-      )}
-
-      <div ref={scrollRef} className="flex-1 overflow-y-auto py-4 flex flex-col gap-3">
+      <div ref={scrollRef} className="chat-scroll flex-1 overflow-y-auto py-4 flex flex-col gap-3">
         {grouped.length === 0 && (
           <p className="text-center text-xs text-brand-subtext mt-8">
             No messages yet. Say hello to your responder.
@@ -204,6 +211,7 @@ export default function ResponderChatPage() {
           fileInputRef={fileInputRef}
           onSend={handleSend}
           chips={QUICK_CHIPS}
+          isUploading={isUploading}
         />
       )}
     </div>
@@ -222,7 +230,7 @@ function ChatHeader({ onBack, Icon, color, title, subtitle, statusLabel, isClose
         onClick={onBack}
         className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 cursor-pointer"
         style={{ backgroundColor: '#1E2A6E' }}
-        aria-label="Back"
+        aria-label="Back to Inbox"
       >
         <ArrowLeft size={18} style={{ color: '#FFFFFF' }} />
       </button>
@@ -273,21 +281,27 @@ function UnavailableState({ onBack }) {
         className="text-sm font-semibold rounded-xl px-4 py-2.5 text-white cursor-pointer"
         style={{ backgroundColor: '#2563EB' }}
       >
-        Go Home
+        Go to Inbox
       </button>
     </div>
   )
 }
 
-function Composer({ draft, setDraft, attachment, setAttachment, errorMsg, failedSend, onRetry, onFileSelect, fileInputRef, onSend, chips }) {
+function Composer({ draft, setDraft, attachment, setAttachment, errorMsg, failedSend, onRetry, onFileSelect, fileInputRef, onSend, chips, isUploading }) {
+  const [isInputFocused, setIsInputFocused] = useState(false)
+
   return (
     <div className="shrink-0 flex flex-col gap-2 pt-2">
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      {/* Quick-reply chips: horizontal scroll strip so long labels never
+          overflow their pill. shrink-0 + whitespace-nowrap keeps each
+          chip's text intact; chat-scroll gives the row the same styled
+          scrollbar used elsewhere in the app. */}
+      <div className="flex gap-2 overflow-x-auto chat-scroll pb-1">
         {chips.map((chip) => (
           <button
             key={chip}
             onClick={() => onSend(chip)}
-            className="shrink-0 text-xs font-semibold rounded-full px-3 py-1.5 border cursor-pointer whitespace-nowrap"
+            className="shrink-0 text-center text-xs font-semibold rounded-full px-3 py-1.5 border cursor-pointer whitespace-nowrap"
             style={{ borderColor: '#DCE7FA', color: '#2563EB', backgroundColor: '#F3F8FF' }}
           >
             {chip}
@@ -296,6 +310,9 @@ function Composer({ draft, setDraft, attachment, setAttachment, errorMsg, failed
       </div>
 
       {errorMsg && <p className="text-xs font-semibold" style={{ color: '#DC2626' }}>{errorMsg}</p>}
+      {isUploading && (
+        <p className="text-xs font-semibold" style={{ color: '#2563EB' }}>Uploading attachment…</p>
+      )}
       {failedSend && (
         <div className="flex items-center justify-between text-xs font-semibold rounded-xl px-3 py-2" style={{ backgroundColor: '#FEE2E2', color: '#B91C1C' }}>
           <span>Message failed to send.</span>
@@ -320,10 +337,14 @@ function Composer({ draft, setDraft, attachment, setAttachment, errorMsg, failed
         </div>
       )}
 
-      <div className="rounded-2xl border px-3 py-2 flex items-center gap-2" style={{ borderColor: '#E5E7EB', backgroundColor: '#FFFFFF' }}>
+      <div
+        className="rounded-2xl border px-3 py-2 flex items-center gap-2 transition-colors"
+        style={{ borderColor: isInputFocused ? '#1F5EFF' : '#E5E7EB', backgroundColor: '#FFFFFF' }}
+      >
         <button
           onClick={() => fileInputRef.current?.click()}
-          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 cursor-pointer hover:bg-brand-surface"
+          disabled={isUploading}
+          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 cursor-pointer hover:bg-brand-surface disabled:opacity-40 disabled:cursor-not-allowed"
           aria-label="Attach media"
         >
           <Paperclip size={18} style={{ color: '#64748B' }} />
@@ -339,12 +360,14 @@ function Composer({ draft, setDraft, attachment, setAttachment, errorMsg, failed
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && onSend()}
+          onFocus={() => setIsInputFocused(true)}
+          onBlur={() => setIsInputFocused(false)}
           placeholder="Type a message..."
           className="flex-1 text-sm outline-none bg-transparent min-w-0"
         />
         <button
           onClick={() => onSend()}
-          disabled={!draft.trim() && !attachment}
+          disabled={(!draft.trim() && !attachment) || isUploading}
           className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           style={{ backgroundColor: '#2563EB' }}
           aria-label="Send"

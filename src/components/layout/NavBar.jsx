@@ -11,9 +11,11 @@ import {
    PanelLeftClose,
    PanelLeftOpen,
    X,
+   Inbox as InboxIcon,
  } from 'lucide-react'
 import { useSettingsStore } from '../../store/settingsStore'
 import { useResponderStore } from '../../store/responderStore'
+import { useChatStore } from '../../store/chatStore'
 
 const CITIZEN_LINKS = [
   { to: '/', label: 'Home', icon: Home },
@@ -21,6 +23,7 @@ const CITIZEN_LINKS = [
   { to: '/firstaid', label: 'First-Aid', icon: HeartPulse },
   { to: '/pharmacy', label: 'Pharmacy', icon: Pill },
   { to: '/disaster-mode', label: 'Disaster', icon: CloudRain },
+  { to: '/inbox', label: 'Inbox', icon: InboxIcon },
   { to: '/settings', label: 'Settings', icon: Settings },
   
 ]
@@ -36,11 +39,12 @@ const COLLAPSED_WIDTH = 64
 
 // Shared link list + user block — used by both the desktop sidebar and the
 // mobile drawer so they stay visually identical.
-function NavLinks({ collapsed, onLinkClick, links }) {
+function NavLinks({ collapsed, onLinkClick, links, badgeCounts }) {
   return (
     <div className="flex flex-col gap-1.5 p-3">
       {links.map((link) => {
         const Icon = link.icon
+        const badgeCount = badgeCounts?.[link.to] || 0
         return (
           <NavLink
             key={link.to}
@@ -60,8 +64,30 @@ function NavLinks({ collapsed, onLinkClick, links }) {
                 {isActive && (
                   <span className="absolute left-0 top-0 -translate-x-1/2 w-1 h-full rounded-full bg-brand-primary" />
                 )}
-                <Icon size={22} className="shrink-0" />
-                {!collapsed && link.label}
+                <span className="relative shrink-0">
+                  <Icon size={22} />
+                  {collapsed && badgeCount > 0 && (
+                    <span
+                      className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold leading-none"
+                      style={{ backgroundColor: '#DC2626', color: '#FFFFFF' }}
+                    >
+                      {badgeCount > 9 ? '9+' : badgeCount}
+                    </span>
+                  )}
+                </span>
+                {!collapsed && (
+                  <span className="flex-1 flex items-center justify-between">
+                    {link.label}
+                    {badgeCount > 0 && (
+                      <span
+                        className="min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center text-[10px] font-bold leading-none"
+                        style={{ backgroundColor: '#DC2626', color: '#FFFFFF' }}
+                      >
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                      </span>
+                    )}
+                  </span>
+                )}
               </>
             )}
           </NavLink>
@@ -100,8 +126,19 @@ export default function NavBar({ mobileOpen = false, onCloseMobile = () => {} })
   const [logoHovered, setLogoHovered] = useState(false)
   const isResizing = useRef(false)
   const userName = useSettingsStore((s) => s.userName)
+  const userId = useSettingsStore((s) => s.userId)
   const responderMode = useSettingsStore((s) => s.responderMode)
  const responderName = useResponderStore((s) => s.responderName)
+
+  // Total unread messages across all of this citizen's responder
+  // conversations, shown as a badge on the Inbox nav item — same source of
+  // truth chatStore already tracks (userUnreadCount), no duplicate state.
+  const conversations = useChatStore((s) => s.conversations)
+  const inboxUnreadCount = Object.values(conversations).reduce((sum, c) => {
+    if (c.userId !== userId) return sum
+    return sum + (c.userUnreadCount || 0)
+  }, 0)
+  const badgeCounts = { '/inbox': inboxUnreadCount }
 
   const startResize = useCallback(
     (e) => {
@@ -185,7 +222,7 @@ export default function NavBar({ mobileOpen = false, onCloseMobile = () => {} })
         </div>
 
         <div className="flex-1 overflow-y-auto">
-<NavLinks collapsed={false} onLinkClick={onCloseMobile} links={links} />        </div>
+<NavLinks collapsed={false} onLinkClick={onCloseMobile} links={links} badgeCounts={badgeCounts} />        </div>
 
         <UserBlock collapsed={false} userName={displayName} initial={initial} />
       </nav>
@@ -234,7 +271,7 @@ export default function NavBar({ mobileOpen = false, onCloseMobile = () => {} })
           )}
         </div>
 
-<NavLinks collapsed={collapsed} links={links} />        {/* Spacer pushes the user block to the bottom */}
+<NavLinks collapsed={collapsed} links={links} badgeCounts={badgeCounts} />        {/* Spacer pushes the user block to the bottom */}
         <div className="flex-1" />
 
 <UserBlock collapsed={collapsed} userName={displayName} initial={initial} />

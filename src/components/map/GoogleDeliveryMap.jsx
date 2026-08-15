@@ -1,6 +1,7 @@
 import { useRef, useCallback, useEffect, useMemo, useState } from 'react'
 import { GoogleMap, Marker, Polyline, OverlayView } from '@react-google-maps/api'
 import pharmacyMarkerAsset from '../../assets/pharmacy.png'
+import { useMapProviderKey } from '../../utils/mapProvider'
 
 const USER_PIN_SVG =
   'data:image/svg+xml;charset=UTF-8,' +
@@ -57,6 +58,7 @@ function DeliveryProductMarker({ position, product }) {
 
 export default function GoogleDeliveryMap({ pharmacyPos, userPos, deliveryPos, product, route }) {
     const mapRef = useRef(null)
+  const providerKey = useMapProviderKey()
   const [mapReady, setMapReady] = useState(false)
   const onLoad = useCallback((map) => {
     mapRef.current = map
@@ -98,6 +100,7 @@ export default function GoogleDeliveryMap({ pharmacyPos, userPos, deliveryPos, p
 
   return (
     <GoogleMap
+      key={providerKey}
       onLoad={onLoad}
       center={mapReady ? undefined : initialCenter}
       zoom={mapReady ? undefined : 14}

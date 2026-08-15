@@ -1,4 +1,4 @@
-import { Siren, User, Phone, Pill, Truck, HeartPulse, Sparkles, CloudRain, Info, Navigation } from 'lucide-react'
+import { Siren, User, Phone, Pill, Truck, HeartPulse, Sparkles, CloudRain, Info, Navigation, MessageCircleMore } from 'lucide-react'
 
 // Base notification types. Compound types like "pharmacy-delivery" or
 // "emergency-contact" fall back to their first segment below.
@@ -13,6 +13,7 @@ export const NOTIFICATION_ICONS = {
   disaster: CloudRain,
   system: Info,
   'status-update': Navigation,
+  chat: MessageCircleMore,
 
   // Exact-match overrides — checked before the base-segment fallback,
   // so these win over the generic "pharmacy" -> Pill mapping.
@@ -22,6 +23,10 @@ export const NOTIFICATION_ICONS = {
   'pharmacy-order-delivery': Truck,
   'pharmacy-delivery-success': Truck,
   'pharmacy-delivery-successful': Truck,
+
+  // chatStore.sendMessage fires notifications with type: 'chat-message'
+  // for both the citizen and responder side of a conversation.
+  'chat-message': MessageCircleMore,
 }
 
 export function getNotificationIcon(type) {

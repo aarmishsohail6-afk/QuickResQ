@@ -1,5 +1,6 @@
 import { useRef, useCallback, useEffect } from 'react'
 import { GoogleMap, Marker } from '@react-google-maps/api'
+import { useMapProviderKey } from '../../utils/mapProvider'
 
 const DEFAULT_CENTER = { lat: 24.8607, lng: 67.0011 }
 
@@ -15,6 +16,7 @@ const USER_PIN_SVG =
 
 export default function GoogleLocationPreviewMap({ pinPos, userCoords }) {
   const mapRef = useRef(null)
+  const providerKey = useMapProviderKey()
   const onLoad = useCallback((map) => {
     mapRef.current = map
   }, [])
@@ -36,6 +38,7 @@ export default function GoogleLocationPreviewMap({ pinPos, userCoords }) {
 
   return (
     <GoogleMap
+      key={providerKey}
       onLoad={onLoad}
       center={center}
       zoom={pinPos ? 15 : 12}

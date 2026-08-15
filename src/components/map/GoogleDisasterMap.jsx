@@ -1,5 +1,6 @@
 import { useRef, useCallback, useEffect } from 'react'
 import { GoogleMap, Marker, Polyline } from '@react-google-maps/api'
+import { useMapProviderKey } from '../../utils/mapProvider'
 
 const DEFAULT_CENTER = { lat: 24.9186, lng: 67.0378 }
 const DEFAULT_ZOOM = 14
@@ -36,6 +37,7 @@ const MEDICAL_ICON_SVG =
 
 export default function GoogleDisasterMap({ userCoords, shelters = [], medicalCamps = [], routes = [] }) {
   const mapRef = useRef(null)
+  const providerKey = useMapProviderKey()
   const onLoad = useCallback((map) => {
     mapRef.current = map
   }, [])
@@ -54,6 +56,7 @@ export default function GoogleDisasterMap({ userCoords, shelters = [], medicalCa
 
   return (
     <GoogleMap
+      key={providerKey}
       onLoad={onLoad}
       center={center}
       zoom={DEFAULT_ZOOM}

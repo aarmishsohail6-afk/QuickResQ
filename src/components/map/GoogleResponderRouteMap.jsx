@@ -1,5 +1,6 @@
 import { useRef, useCallback, useEffect, useState } from 'react'
 import { GoogleMap, Marker, Polyline, InfoWindow } from '@react-google-maps/api'
+import { useMapProviderKey } from '../../utils/mapProvider'
 
 const RESPONDER_PIN_SVG =
   'data:image/svg+xml;charset=UTF-8,' +
@@ -23,6 +24,7 @@ const EMERGENCY_PIN_SVG =
 
 export default function GoogleResponderRouteMap({ responderPos, emergencyPos, route }) {
   const mapRef = useRef(null)
+  const providerKey = useMapProviderKey()
   const [openMarker, setOpenMarker] = useState(null) // 'responder' | 'emergency' | null
 
   const onLoad = useCallback((map) => {
@@ -46,6 +48,7 @@ export default function GoogleResponderRouteMap({ responderPos, emergencyPos, ro
 
   return (
     <GoogleMap
+      key={providerKey}
       onLoad={onLoad}
       center={center}
       zoom={13}

@@ -7,6 +7,7 @@ import ResponderHeader from './components/responder/ResponderHeader'
 import ResponderNavBar from './components/responder/ResponderNavBar'
 import Home from './pages/Home'
 import Chat from './pages/Chat'
+import Inbox from './pages/Inbox'
 import FirstAid from './pages/FirstAid'
 import Pharmacy from './pages/Pharmacy'
 import Disaster from './pages/Disaster'
@@ -87,14 +88,27 @@ function App() {
   // Safety net: if the current path doesn't belong to the active mode
   // (e.g. mode was switched from a bookmark/back-button), bounce to that
   // mode's home route instead of rendering a blank page.
+  //
+  // IMPORTANT — these two are intentionally counter-intuitive:
+  //   '/responder-chat' is a CITIZEN-side route: the citizen chats WITH a
+  //     responder, even though the path starts with the word "responder".
+  //   '/reporter-chat' is a RESPONDER-side route: the responder chats WITH
+  //     the reporter (citizen), even though the path doesn't start with
+  //     "/responder" at all.
+  // Both must be special-cased below, or one side gets bounced away from
+  // its own chat page the instant it navigates there.
   useEffect(() => {
-    if (appMode === 'responder' && !location.pathname.startsWith('/responder')) {
+    const isResponderModeRoute =
+      (location.pathname.startsWith('/responder') && !location.pathname.startsWith('/responder-chat')) ||
+      location.pathname.startsWith('/reporter-chat')
+
+    if (appMode === 'responder' && !isResponderModeRoute) {
       navigate('/responder', { replace: true })
-    } else if (appMode === 'citizen' && location.pathname.startsWith('/responder')) {
+    } else if (appMode === 'citizen' && isResponderModeRoute) {
       navigate('/', { replace: true })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appMode])
+  }, [appMode, location.pathname])
 
   // Initial splash takes over the whole screen — nothing else mounts yet.
   if (showInitialSplash) {
@@ -119,8 +133,8 @@ function App() {
                 <Routes location={location} key={location.pathname}>
                   <Route path="/responder" element={<PageWrapper><ResponderDashboard /></PageWrapper>} />
                   <Route path="/responder/settings" element={<PageWrapper><ResponderSettings /></PageWrapper>} />
+                  <Route path="/reporter-chat/:conversationId" element={<PageWrapper><ReporterChatPage /></PageWrapper>} />
                   <Route path="*" element={<PageWrapper><ResponderDashboard /></PageWrapper>} />
-                  <Route path="/responder-chat/:conversationId" element={<ResponderChatPage />} />
                 </Routes>
               </AnimatePresence>
             </main>
@@ -146,9 +160,10 @@ function App() {
                 <Route path="/pharmacy" element={<PageWrapper><Pharmacy /></PageWrapper>} />
                 <Route path="/disaster-mode" element={<PageWrapper><Disaster /></PageWrapper>} />
                 <Route path="/demo" element={<PageWrapper><Demo /></PageWrapper>} />
+                <Route path="/inbox" element={<PageWrapper><Inbox /></PageWrapper>} />
                 <Route path="/settings" element={<PageWrapper><Settings /></PageWrapper>} />
+                <Route path="/responder-chat/:conversationId" element={<PageWrapper><ResponderChatPage /></PageWrapper>} />
                 <Route path="*" element={<PageWrapper><Home /></PageWrapper>} />
-                <Route path="/reporter-chat/:conversationId" element={<ReporterChatPage />} />
               </Routes>
             </AnimatePresence>
           </main>
