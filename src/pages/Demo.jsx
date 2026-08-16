@@ -285,13 +285,6 @@ function ListView({ requests, filter, setFilter, onOpen, onRefresh }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Real map: reuses the app's existing map stack. Leaflet uses the same
-// "You Are Here" icon as everywhere else; the emergency location gets an
-// identical pin shape in red. Google variant mirrors the pattern used in
-// GoogleDeliveryMap.jsx / GoogleDisasterMap.jsx.
-// ---------------------------------------------------------------------------
-
 function getEmergencyIcon() {
   return L.divIcon({
     className: "emergency-location-marker",
@@ -381,7 +374,7 @@ function GoogleResponderMap({ userCoords, emergencyPos, route }) {
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !window.google) return;
+    if (!map || !window.google?.maps) return;
     if (userCoords) {
       const bounds = new window.google.maps.LatLngBounds();
       bounds.extend({ lat: emergencyPos[0], lng: emergencyPos[1] });
@@ -394,6 +387,8 @@ function GoogleResponderMap({ userCoords, emergencyPos, route }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userCoords?.[0], userCoords?.[1], emergencyPos[0], emergencyPos[1]]);
 
+  if (!window.google?.maps) return null;
+
   return (
     <GoogleMap
       key={providerKey}
@@ -403,7 +398,7 @@ function GoogleResponderMap({ userCoords, emergencyPos, route }) {
       mapContainerStyle={{ width: "100%", height: "100%" }}
       options={{
         zoomControl: true,
-        zoomControlOptions: { position: window.google?.maps.ControlPosition.RIGHT_BOTTOM },
+        zoomControlOptions: { position: window.google?.maps?.ControlPosition?.RIGHT_BOTTOM },
         streetViewControl: false,
         mapTypeControl: false,
         fullscreenControl: false,
@@ -422,7 +417,7 @@ function GoogleResponderMap({ userCoords, emergencyPos, route }) {
       {route && route.length >= 2 && (
         <GPolyline
           path={route.map(([lat, lng]) => ({ lat, lng }))}
-          options={{ strokeColor: "#2563EB", strokeWeight: 4, strokeOpacity: 0.7 }}
+          options={{ strokeColor: "#2563EB", strokeWeight: 4, strokeOpacity: 0.75 }}
         />
       )}
     </GoogleMap>
@@ -524,7 +519,6 @@ function DetailView({ req, onBack, onAddUpdate, onStatusChange }) {
       </div>
 
       <div className="grid lg:grid-cols-[340px_1fr] gap-5 items-stretch">
-        {/* Left column: Emergency Information — now sized to match the right column */}
         <div className="flex flex-col h-full">
           <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 flex-1 flex flex-col">
             <p className="flex items-center gap-2 text-sm font-bold text-[#0B1650] mb-5">
@@ -575,7 +569,6 @@ function DetailView({ req, onBack, onAddUpdate, onStatusChange }) {
           </section>
         </div>
 
-        {/* Right column: map, live timeline, actions */}
         <div className="flex flex-col gap-5">
           <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-5">
             <div className="flex items-center justify-between mb-3 flex-wrap gap-2">

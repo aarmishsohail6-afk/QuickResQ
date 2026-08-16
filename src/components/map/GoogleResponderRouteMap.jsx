@@ -31,20 +31,21 @@ export default function GoogleResponderRouteMap({ responderPos, emergencyPos, ro
     mapRef.current = map
   }, [])
 
-    useEffect(() => {
+  useEffect(() => {
     const map = mapRef.current
-    if (!map || !window.google || !responderPos) return
+    if (!map || !window.google?.maps || !responderPos) return
     map.setCenter({ lat: responderPos[0], lng: responderPos[1] })
     map.setZoom(13)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [responderPos?.[0], responderPos?.[1]])
 
-  // Reset any open popup when the selected emergency changes
   useEffect(() => {
     setOpenMarker(null)
   }, [emergencyPos?.[0], emergencyPos?.[1]])
 
   const center = responderPos ? { lat: responderPos[0], lng: responderPos[1] } : { lat: 24.9186, lng: 67.0378 }
+
+  if (!window.google?.maps) return null
 
   return (
     <GoogleMap
@@ -55,7 +56,7 @@ export default function GoogleResponderRouteMap({ responderPos, emergencyPos, ro
       mapContainerStyle={{ width: '100%', height: '100%' }}
       options={{
         zoomControl: true,
-        zoomControlOptions: { position: window.google?.maps.ControlPosition.RIGHT_BOTTOM },
+        zoomControlOptions: { position: window.google?.maps?.ControlPosition?.RIGHT_BOTTOM },
         streetViewControl: false,
         mapTypeControl: false,
         fullscreenControl: false,

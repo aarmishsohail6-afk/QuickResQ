@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { GoogleMap, Marker, Polyline, Circle, OverlayView } from '@react-google-maps/api'
-import { useMapProviderKey } from '../../utils/mapProvider'
 import mockServices from '../../data/mockServices.json'
 import { getRoute } from '../../utils/routingEngine'
 import { useRouteAnimation } from '../../utils/useRouteAnimation'
+import { useMapProviderKey } from '../../utils/mapProvider'
 import fireIconAsset from '../../assets/brigade.png'
 import policeIconAsset from '../../assets/jeep.png'
 import ambulanceIconAsset from '../../assets/ambul.png'
@@ -47,10 +47,6 @@ function AnimatedGoogleUnit({ booking, userCoords, onArrive, onPositionUpdate, o
     })
     return () => {
       cancelled = true
-      // See identical note in AnimatedUnitMarker.jsx: without this reset,
-      // StrictMode's dev mount/cleanup/remount cycle permanently locks
-      // destinationRef on the discarded first invocation, and the real
-      // mount's getRoute call never fires.
       if (destinationRef.current === userCoords) {
         destinationRef.current = null
       }
@@ -123,7 +119,7 @@ export default function GoogleMapView({
 
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !window.google) return
+    if (!map || !window.google?.maps) return
     const points = [...(userCoords ? [userCoords] : []), ...focusServices.map((s) => [s.lat, s.lng])]
     if (points.length === 0) return
     if (points.length === 1) {
@@ -139,6 +135,8 @@ export default function GoogleMapView({
 
   const handleRouteReady = (id, route) => setUnitRoutes((prev) => ({ ...prev, [id]: route }))
 
+  if (!window.google?.maps) return null
+
   return (
     <GoogleMap
       key={providerKey}
@@ -148,11 +146,11 @@ export default function GoogleMapView({
       mapContainerStyle={{ width: '100%', height: '100%' }}
       options={{
         zoomControl: true,
-        zoomControlOptions: { position: window.google?.maps.ControlPosition.RIGHT_BOTTOM },
+        zoomControlOptions: { position: window.google?.maps?.ControlPosition?.RIGHT_BOTTOM },
         streetViewControl: false,
         mapTypeControl: false,
         fullscreenControl: false,
-        gestureHandling: 'greedy', // always pannable/zoomable, even mid-animation, single-finger on touch
+        gestureHandling: 'greedy',
         draggable: true,
       }}
     >
@@ -183,8 +181,6 @@ export default function GoogleMapView({
           />
         ))}
 
-      {/* Route polyline is the exact geometry the icon animates along —
-          always in sync, never a separate approximated line. */}
       {userCoords &&
         activeBookings
           .filter((b) => b.status !== 'arrived')

@@ -21,8 +21,6 @@ export default function GoogleLocationPreviewMap({ pinPos, userCoords }) {
     mapRef.current = map
   }, [])
 
-  // Mirrors RecenterMap's flyTo behavior — pans smoothly whenever the
-  // resolved pin position changes (e.g. after a new search result).
   useEffect(() => {
     const map = mapRef.current
     if (!map || !pinPos) return
@@ -35,6 +33,8 @@ export default function GoogleLocationPreviewMap({ pinPos, userCoords }) {
     : userCoords
     ? { lat: userCoords[0], lng: userCoords[1] }
     : DEFAULT_CENTER
+
+  if (!window.google?.maps) return null
 
   return (
     <GoogleMap

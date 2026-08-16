@@ -44,7 +44,7 @@ export default function GoogleDisasterMap({ userCoords, shelters = [], medicalCa
 
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !window.google) return
+    if (!map || !window.google?.maps) return
     const points = [[DEFAULT_CENTER.lat, DEFAULT_CENTER.lng], ...shelters.map((s) => [s.lat, s.lng])]
     const bounds = new window.google.maps.LatLngBounds()
     points.forEach(([lat, lng]) => bounds.extend({ lat, lng }))
@@ -53,6 +53,8 @@ export default function GoogleDisasterMap({ userCoords, shelters = [], medicalCa
   }, [])
 
   const center = userCoords ? { lat: userCoords[0], lng: userCoords[1] } : DEFAULT_CENTER
+
+  if (!window.google?.maps) return null
 
   return (
     <GoogleMap
@@ -63,7 +65,7 @@ export default function GoogleDisasterMap({ userCoords, shelters = [], medicalCa
       mapContainerStyle={{ width: '100%', height: '100%' }}
       options={{
         zoomControl: true,
-        zoomControlOptions: { position: window.google.maps.ControlPosition.RIGHT_BOTTOM },
+        zoomControlOptions: { position: window.google?.maps?.ControlPosition?.RIGHT_BOTTOM },
         streetViewControl: false,
         mapTypeControl: false,
         fullscreenControl: false,

@@ -57,7 +57,7 @@ function DeliveryProductMarker({ position, product }) {
 }
 
 export default function GoogleDeliveryMap({ pharmacyPos, userPos, deliveryPos, product, route }) {
-    const mapRef = useRef(null)
+  const mapRef = useRef(null)
   const providerKey = useMapProviderKey()
   const [mapReady, setMapReady] = useState(false)
   const onLoad = useCallback((map) => {
@@ -73,7 +73,7 @@ export default function GoogleDeliveryMap({ pharmacyPos, userPos, deliveryPos, p
   const mapOptions = useMemo(
     () => ({
       zoomControl: true,
-      zoomControlOptions: { position: window.google.maps.ControlPosition.RIGHT_BOTTOM },
+      zoomControlOptions: { position: window.google?.maps?.ControlPosition?.RIGHT_BOTTOM },
       streetViewControl: false,
       mapTypeControl: false,
       fullscreenControl: false,
@@ -85,7 +85,7 @@ export default function GoogleDeliveryMap({ pharmacyPos, userPos, deliveryPos, p
 
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !mapReady || !window.google) return
+    if (!map || !mapReady || !window.google?.maps) return
     if (pharmacyPos && userPos) {
       const bounds = new window.google.maps.LatLngBounds()
       bounds.extend({ lat: pharmacyPos[0], lng: pharmacyPos[1] })
@@ -97,6 +97,8 @@ export default function GoogleDeliveryMap({ pharmacyPos, userPos, deliveryPos, p
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapReady])
+
+  if (!window.google?.maps) return null
 
   return (
     <GoogleMap
