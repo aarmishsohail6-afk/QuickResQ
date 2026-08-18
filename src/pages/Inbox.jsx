@@ -46,6 +46,31 @@ const hoverBorderProps = (baseColor = '#E5E7EB') => ({
   },
 })
 
+// Empty-state message block. Rendered with an EXPLICIT pixel/rem width via
+// inline style (not a Tailwind max-w-* class) on purpose: the surrounding
+// card is `flex flex-col items-center`, and under `items-center` a text
+// child is sized by "shrink-to-fit" — in some browser layout passes
+// (particularly with the responsive hidden/sm:hidden text variants below)
+// that resolves to the element's min-content width, i.e. the width of its
+// single longest word, which wraps every other word onto its own line.
+// `max-w-xs` alone can't fix this because it only caps a *maximum*; it
+// does nothing to stop the box from being sized *smaller* than that. An
+// inline `width` is an explicit, unambiguous value the browser can't
+// shrink-to-fit away, so this is guaranteed to render as a normal
+// multi-word paragraph on every device/browser.
+function EmptyStateMessage({ desktop, mobile }) {
+  return (
+    <div style={{ width: '100%', maxWidth: '22rem', margin: '0 auto' }}>
+      <p className="hidden sm:block text-xs text-brand-subtext leading-relaxed text-center">
+        {desktop}
+      </p>
+      <p className="sm:hidden text-xs text-brand-subtext leading-relaxed text-center">
+        {mobile}
+      </p>
+    </div>
+  )
+}
+
 export default function Inbox() {
   const navigate = useNavigate()
   const userId = useSettingsStore((s) => s.userId)
@@ -120,7 +145,7 @@ export default function Inbox() {
       {/* Conversation list */}
       {conversations.length === 0 ? (
         <div
-          className="bg-white rounded-2xl px-6 py-14 flex flex-col items-center gap-3 text-center"
+          className="bg-white rounded-2xl px-6 py-14 w-full flex flex-col items-center gap-3 text-center"
           style={{ boxShadow: '0 8px 28px rgba(0,0,0,0.13)' }}
         >
           <div
@@ -132,9 +157,10 @@ export default function Inbox() {
           <p className="text-sm font-bold" style={{ color: '#1E2A4A' }}>
             No conversations yet
           </p>
-          <p className="text-xs text-brand-subtext max-w-xs">
-            Once you book an emergency service and chat with your responder, your conversations will show up here — even after the emergency is completed.
-          </p>
+          <EmptyStateMessage
+            desktop="Once you book an emergency service and chat with your responder, your conversations will show up here — even after the emergency is completed."
+            mobile="Your conversations will show up here once you book a service."
+          />
         </div>
       ) : (
         <div className="flex flex-col gap-3">

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Wifi, WifiOff, Menu, Radio, Sunrise, Sun, Sunset, Moon } from 'lucide-react'
 import { useResponderStore } from '../../store/responderStore'
+import ResponderNotificationBell from './ResponderNotificationBell'
 
 const KARACHI_TZ = 'Asia/Karachi'
 
@@ -92,6 +93,14 @@ export default function ResponderHeader({ onOpenMobileNav = () => {} }) {
       </div>
 
       <div className="flex items-center gap-5 min-w-0">
+        {/* Notifications — always visible, same slot as the citizen header. */}
+        <div className="-ml-1.5">
+          <ResponderNotificationBell />
+        </div>
+
+        {/* Vertical divider — bell to Responder ID, matches citizen's bell-to-location divider */}
+        <div className="hidden sm:block w-px h-8 shrink-0" style={{ backgroundColor: 'rgba(148, 163, 184, 0.35)' }} />
+
         <div className="hidden sm:flex items-center gap-2">
           <Radio size={20} style={{ color: '#94A3B8' }} />
           <div className="leading-tight">

@@ -49,6 +49,12 @@ const TYPE_LABEL = { fire: 'Fire', police: 'Police', hospital: 'Ambulance' }
 
 const STORAGE_KEY = 'quickresq-request-storage'
 
+// Same rationale as notificationStore's DUPLICATE_WINDOW_MS: rather than
+// trying to prove exactly why createRequest might get invoked twice for
+// the same booking action (double click, a re-entrant handler, etc.), this
+// makes duplicate creation structurally impossible within a short window.
+const DUPLICATE_REQUEST_WINDOW_MS = 4000
+
 // Responder-facing status-update options, in the order they appear in the
 // "Update Status" dropdown. `key` is what's stored on the request/timeline
 // entry; `label` is the user-facing text (also used verbatim in the
@@ -62,7 +68,7 @@ export const STATUS_OPTIONS = [
 
 export const useRequestStore = create(
   persist(
-    (set) => ({
+    (set, get) => ({
       requests: [],
 
       // Called from the citizen side (Home.jsx handleBook) once per booked service.
@@ -78,6 +84,25 @@ export const useRequestStore = create(
         if (!service) {
           console.warn('[requestStore] createRequest called without a resolvable service:', rawService)
           return null
+        }
+
+        // Idempotency guard: if a request for this exact service + this
+        // exact reporter was already created moments ago, this call is a
+        // duplicate invocation of the same booking action (not a genuine
+        // second emergency) — return the existing request instead of
+        // creating a new one and firing a second responder notification.
+        const now = Date.now()
+        const recentDuplicate = get().requests.find(
+          (r) =>
+            r.serviceId === service.id &&
+            r.reporterUserId === (reporterUserId || null) &&
+            now - r.createdAt < DUPLICATE_REQUEST_WINDOW_MS
+        )
+        if (recentDuplicate) {
+          console.warn(
+            `[requestStore] Skipped duplicate createRequest within ${DUPLICATE_REQUEST_WINDOW_MS}ms for service ${service.id}`
+          )
+          return recentDuplicate
         }
 
         const type = TYPE_LABEL[service.type] || 'Ambulance'
@@ -119,11 +144,29 @@ export const useRequestStore = create(
           distanceKm: dKm != null ? Math.round(dKm * 10) / 10 : null,
           emergencyPos: userCoords, // citizen's location -> shown on map
           responderPos: [service.lat, service.lng], // station location -> shown on map
-          createdAt: Date.now(),
+          createdAt: now,
         }
 
         set((state) => ({ requests: [request, ...state.requests] }))
         broadcastRequestsUpdated()
+
+        // Notify the responder's own notification bell that a new
+        // emergency request has come in for their station. Chat messages
+        // already notify the responder (see chatStore.sendMessage's
+        // "notify the responder" branch), but request *creation* itself
+        // never did — this was the missing half. Scoped by service.id,
+        // which is exactly how ResponderNotificationBell resolves its own
+        // identity (matching the saved contact number to mockServices.json,
+        // then filtering notifications by that service's id).
+        createNotification({
+          userId: service.id,
+          type: 'request',
+          title: 'New Emergency Request',
+          message: `${type} emergency reported by ${reporterName || 'a citizen'}.`,
+          relatedId: request.id,
+          relatedType: 'request',
+        })
+
         return request
       },
 

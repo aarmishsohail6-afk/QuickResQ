@@ -1,10 +1,17 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { NavLink } from 'react-router-dom'
-import { LayoutDashboard, Settings, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { LayoutDashboard, Settings, PanelLeftClose, PanelLeftOpen, X, Inbox as InboxIcon } from 'lucide-react'
 import { useResponderStore } from '../../store/responderStore'
+import { useChatStore } from '../../store/chatStore'
+import mockServices from '../../data/mockServices.json'
+
+function normalizePhone(p) {
+  return (p || '').replace(/[\s-]/g, '')
+}
 
 const links = [
   { to: '/responder', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/responder-inbox', label: 'Inbox', icon: InboxIcon },
   { to: '/responder/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -22,11 +29,12 @@ function BrandWordmark({ className = '' }) {
     </span>
   )
 }
-function NavLinks({ collapsed, onLinkClick }) {
+function NavLinks({ collapsed, onLinkClick, badgeCounts }) {
   return (
     <div className="flex flex-col gap-1.5 p-3">
       {links.map((link) => {
         const Icon = link.icon
+        const badgeCount = badgeCounts?.[link.to] || 0
         return (
           <NavLink
             key={link.to}
@@ -47,8 +55,30 @@ function NavLinks({ collapsed, onLinkClick }) {
                 {isActive && (
                   <span className="absolute left-0 top-0 -translate-x-1/2 w-1 h-full rounded-full bg-brand-primary" />
                 )}
-                <Icon size={22} className="shrink-0" />
-                {!collapsed && link.label}
+                <span className="relative shrink-0">
+                  <Icon size={22} />
+                  {collapsed && badgeCount > 0 && (
+                    <span
+                      className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold leading-none"
+                      style={{ backgroundColor: '#DC2626', color: '#FFFFFF' }}
+                    >
+                      {badgeCount > 9 ? '9+' : badgeCount}
+                    </span>
+                  )}
+                </span>
+                {!collapsed && (
+                  <span className="flex-1 flex items-center justify-between">
+                    {link.label}
+                    {badgeCount > 0 && (
+                      <span
+                        className="min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center text-[10px] font-bold leading-none"
+                        style={{ backgroundColor: '#DC2626', color: '#FFFFFF' }}
+                      >
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                      </span>
+                    )}
+                  </span>
+                )}
               </>
             )}
           </NavLink>
@@ -90,6 +120,18 @@ export default function ResponderNavBar({ mobileOpen = false, onCloseMobile = ()
   const isResizing = useRef(false)
   const responderName = useResponderStore((s) => s.responderName)
   const responderId = useResponderStore((s) => s.responderId)
+  const contactNumber = useResponderStore((s) => s.contactNumber)
+
+  // Total unread messages across all of this responder's citizen
+  // conversations, shown as a badge on the Inbox nav item.
+  const myService = mockServices.find((s) => normalizePhone(s.phone) === normalizePhone(contactNumber))
+  const myResponderId = myService?.id || null
+  const conversations = useChatStore((s) => s.conversations)
+  const inboxUnreadCount = Object.values(conversations).reduce((sum, c) => {
+    if (!myResponderId || c.responderId !== myResponderId) return sum
+    return sum + (c.responderUnreadCount || 0)
+  }, 0)
+  const badgeCounts = { '/responder-inbox': inboxUnreadCount }
 
   const startResize = useCallback(
     (e) => {
@@ -160,7 +202,7 @@ export default function ResponderNavBar({ mobileOpen = false, onCloseMobile = ()
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          <NavLinks collapsed={false} onLinkClick={onCloseMobile} />
+          <NavLinks collapsed={false} onLinkClick={onCloseMobile} badgeCounts={badgeCounts} />
         </div>
 
         <ResponderBlock collapsed={false} responderName={responderName} responderId={responderId} />
@@ -202,7 +244,7 @@ export default function ResponderNavBar({ mobileOpen = false, onCloseMobile = ()
           )}
         </div>
 
-        <NavLinks collapsed={collapsed} />
+        <NavLinks collapsed={collapsed} badgeCounts={badgeCounts} />
 
         <div className="flex-1" />
 

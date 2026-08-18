@@ -43,6 +43,35 @@ const hoverBorderProps = (baseColor = '#E5E7EB') => ({
   },
 })
 
+const NOTIFIED_BOOKING_IDS_KEY = 'quickresq-notified-toast-booking-ids'
+
+// Module-scope (not component-scope) guard, keyed by INDIVIDUAL booking id
+// rather than by a "batch key" of currently-active booking ids. This is
+// the important part: a batch key built from activeBookings.map(id).join()
+// changes the instant one booking clears from the list (e.g. 5s after
+// BookingStatusCard marks it 'arrived'), which used to produce a brand
+// new, never-before-seen key — so the old batch-key guard would let a
+// second toast/notification through for the SAME already-notified
+// booking, right as the ride completed. Keying by individual booking id
+// means once an id has been resolved, it can never fire again, no matter
+// how the surrounding active-bookings list reshapes afterward.
+// Seeded from sessionStorage so it also survives a remount of Home within
+// the same tab session.
+const firedToastBookingIds = new Set(
+  (() => {
+    if (typeof window === 'undefined') return []
+    try {
+      return JSON.parse(window.sessionStorage.getItem(NOTIFIED_BOOKING_IDS_KEY) || '[]')
+    } catch {
+      return []
+    }
+  })()
+)
+
+function persistFiredToastBookingIds() {
+  if (typeof window === 'undefined') return
+  window.sessionStorage.setItem(NOTIFIED_BOOKING_IDS_KEY, JSON.stringify([...firedToastBookingIds]))
+}
 
 export default function Home() {
   const navigate = useNavigate()
@@ -58,6 +87,10 @@ export default function Home() {
   const [pendingAiReport, setPendingAiReport] = useState(null)
   const mapRef = useRef(null)
   const serviceListRef = useRef(null)
+  // Re-entrancy guard for handleBook: blocks a second execution from
+  // starting while one is already in progress.
+  const isBookingInFlightRef = useRef(false)
+
   useEffect(() => {
     if (location.state?.preselect?.length) {
       setSelectedLabels(location.state.preselect)
@@ -106,9 +139,6 @@ export default function Home() {
 
   const [notifyStatuses, setNotifyStatuses] = useState({})
   const [notifyToast, setNotifyToast] = useState(null)
-  const notifiedBatchRef = useRef(
-    typeof window !== 'undefined' ? window.sessionStorage.getItem('notifiedBatchKey') : null
-  )
 
   const handleNotifyStatus = (bookingId, status, sentCount) => {
     setNotifyStatuses((prev) => ({ ...prev, [bookingId]: { status, sentCount } }))
@@ -118,39 +148,52 @@ export default function Home() {
     const ids = activeBookings.map((b) => b.id)
     if (ids.length === 0) return
 
-    const batchKey = ids.join(',')
-    const entries = ids.map((id) => notifyStatuses[id])
+    // Only ever look at bookings that haven't already been resolved. Once
+    // a booking id is added to firedToastBookingIds, it's permanently
+    // excluded — even after it disappears from activeBookings (ride
+    // completed + auto-cleared) and later reappears in a differently-
+    // shaped active-bookings array alongside other bookings.
+    const pendingIds = ids.filter((id) => !firedToastBookingIds.has(id))
+    if (pendingIds.length === 0) return
 
-    const allResolved = entries.every((e) => e && e.status !== 'sending')
+    const pendingEntries = pendingIds.map((id) => notifyStatuses[id])
+    const allResolved = pendingEntries.every((e) => e && e.status !== 'sending')
     if (!allResolved) return
 
-    const alreadyHandled =
-      notifiedBatchRef.current === batchKey ||
-      (typeof window !== 'undefined' && window.sessionStorage.getItem('notifiedBatchKey') === batchKey)
-    if (alreadyHandled) return
+    // Claim these ids immediately, before deciding what (if anything) to
+    // show — so this exact set of ids can never be re-evaluated again,
+    // regardless of how many times this effect re-runs afterward.
+    pendingIds.forEach((id) => firedToastBookingIds.add(id))
+    persistFiredToastBookingIds()
 
-    notifiedBatchRef.current = batchKey
-    window.sessionStorage.setItem('notifiedBatchKey', batchKey)
-
-    const anySent = entries.some((e) => e.status === 'sent')
-    const anyFailed = entries.some((e) => e.status === 'failed')
-    const allNoContact = entries.every((e) => e.status === 'no-contact')
+    const anySent = pendingEntries.some((e) => e.status === 'sent')
+    const anyFailed = pendingEntries.some((e) => e.status === 'failed')
+    const allNoContact = pendingEntries.every((e) => e.status === 'no-contact')
 
     if (allNoContact) return
 
+    const batchKey = pendingIds.join(',')
+
     if (anySent) {
-      setNotifyToast({
-        type: 'sent',
-        message: 'Emergency Contacts notified!',
-      })
-      createNotification({
+      const result = createNotification({
         userId,
         type: 'emergency-contact',
         title: 'Emergency Contact Notified',
         message: 'Your emergency contacts have been notified about your emergency request.',
-        relatedId: batchKey,
+        relatedId: `${batchKey}-${Date.now()}`,
         relatedType: 'booking',
       })
+      // Extra safety net: if the notification store itself decided this
+      // was a duplicate (e.g. an identical event fired moments ago from
+      // some other path), stay completely silent — no toast, and nothing
+      // new on the bell — rather than showing the user something they
+      // already saw.
+      if (!result?._isDuplicate) {
+        setNotifyToast({
+          type: 'sent',
+          message: 'Emergency Contacts notified!',
+        })
+      }
     } else if (anyFailed) {
       setNotifyToast({
         type: 'failed',
@@ -181,13 +224,27 @@ export default function Home() {
 
   const handleBook = async () => {
     if (selectedServices.length === 0) return
+    if (isBookingInFlightRef.current) return
+    isBookingInFlightRef.current = true
 
-    if (!navigator.onLine) {
+    try {
+      if (!navigator.onLine) {
+        clearAllBookings()
+        setNotifyStatuses({})
+        await queueBooking(selectedServices)
+        createRequestsForBooking(selectedServices)
+        setShowBookedRoutes(true)
+        setRouteSession((session) => session + 1)
+        setSelectedLabels([])
+        setSelectedServiceIds([])
+        setPendingAiReport(null)
+        scrollToMap()
+        return
+      }
+
       clearAllBookings()
       setNotifyStatuses({})
-      notifiedBatchRef.current = null
-      window.sessionStorage.removeItem('notifiedBatchKey')
-      await queueBooking(selectedServices)
+      addBookings(selectedServices)
       createRequestsForBooking(selectedServices)
       setShowBookedRoutes(true)
       setRouteSession((session) => session + 1)
@@ -195,21 +252,9 @@ export default function Home() {
       setSelectedServiceIds([])
       setPendingAiReport(null)
       scrollToMap()
-      return
+    } finally {
+      isBookingInFlightRef.current = false
     }
-
-    clearAllBookings()
-    setNotifyStatuses({})
-    notifiedBatchRef.current = null
-    window.sessionStorage.removeItem('notifiedBatchKey')
-    addBookings(selectedServices)
-    createRequestsForBooking(selectedServices)
-    setShowBookedRoutes(true)
-    setRouteSession((session) => session + 1)
-    setSelectedLabels([])
-    setSelectedServiceIds([])
-    setPendingAiReport(null)
-    scrollToMap()
   }
 
 
@@ -384,8 +429,6 @@ export default function Home() {
                 setShowBookedRoutes(false)
                 setRouteSession((session) => session + 1)
                 setNotifyStatuses({})
-                notifiedBatchRef.current = null
-                window.sessionStorage.removeItem('notifiedBatchKey')
               }}
               className="text-xs font-semibold"
               style={{ color: '#2563EB' }}

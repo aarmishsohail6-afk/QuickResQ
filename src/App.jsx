@@ -14,6 +14,7 @@ import Disaster from './pages/Disaster'
 import Demo from './pages/Demo'
 import Settings from './pages/Settings'
 import ResponderDashboard from './pages/Responder/ResponderDashboard'
+import ResponderInbox from './pages/Responder/ResponderInbox'
 import ResponderSettings from './pages/Responder/ResponderSettings'
 import SplashScreen from './components/SplashScreen'
 import Onboarding from './components/Onboarding'
@@ -132,6 +133,7 @@ function App() {
               <AnimatePresence mode="wait">
                 <Routes location={location} key={location.pathname}>
                   <Route path="/responder" element={<PageWrapper><ResponderDashboard /></PageWrapper>} />
+                  <Route path="/responder-inbox" element={<PageWrapper><ResponderInbox /></PageWrapper>} />
                   <Route path="/responder/settings" element={<PageWrapper><ResponderSettings /></PageWrapper>} />
                   <Route path="/reporter-chat/:conversationId" element={<PageWrapper><ReporterChatPage /></PageWrapper>} />
                   <Route path="*" element={<PageWrapper><ResponderDashboard /></PageWrapper>} />

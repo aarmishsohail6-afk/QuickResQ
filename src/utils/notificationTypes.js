@@ -15,6 +15,10 @@ export const NOTIFICATION_ICONS = {
   'status-update': Navigation,
   chat: MessageCircleMore,
 
+  // New emergency request notifications on the responder side (see
+  // requestStore.createRequest).
+  request: Siren,
+
   // Exact-match overrides — checked before the base-segment fallback,
   // so these win over the generic "pharmacy" -> Pill mapping.
   'pharmacy-delivery': Truck,

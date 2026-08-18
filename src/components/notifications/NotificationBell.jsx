@@ -53,6 +53,7 @@ export default function NotificationBell() {
 
   const unreadCount = userNotifications.filter((n) => !n.read).length
   const badgeLabel = unreadCount > 99 ? '99+' : String(unreadCount)
+  const hasUnread = unreadCount > 0
 
   useEffect(() => {
     if (!open) return
@@ -106,13 +107,16 @@ export default function NotificationBell() {
     // NOTE: ml-1 nudges the bell slightly left within its own slot.
     // The divider between the bell and the location text lives in Header.jsx,
     // right next to the existing location/status divider — add it there to match exactly.
-    <div className="relative shrink-0 ml-1" ref={wrapperRef}>
+    // `bell-unread` (see index.css) drives the periodic shake + red sonar-ping
+    // rings while there's at least one unread notification; it's removed the
+    // instant unreadCount hits 0, which also stops the animation immediately.
+    <div className={`relative shrink-0 ml-1 ${hasUnread ? 'bell-unread' : ''}`} ref={wrapperRef}>
       <button
         onClick={() => setOpen((prev) => !prev)}
         aria-label={ariaLabel}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer hover:bg-white/10 active:bg-white/20"
+        className="bell-shake-target relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer hover:bg-white/10 active:bg-white/20"
       >
         <Bell size={18} style={{ color: '#94A3B8' }} />
         {unreadCount > 0 && (

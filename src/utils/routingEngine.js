@@ -8,9 +8,30 @@ function cacheKey(start, end) {
   return `${start[0].toFixed(5)},${start[1].toFixed(5)}|${end[0].toFixed(5)},${end[1].toFixed(5)}`
 }
 
-async function fetchOrsRoute(start, end, signal) {
-  const apiKey = import.meta.env.VITE_ORS_API_KEY
-  if (!apiKey) throw new Error('Missing VITE_ORS_API_KEY')
+// Same pattern as mapProvider.js's getGoogleApiKeys(): picks up
+// VITE_ORS_API_KEY, VITE_ORS_API_KEY_2, VITE_ORS_API_KEY_3, ... in numeric
+// order (unsuffixed key treated as #1), regardless of how many are
+// actually defined — works for 2 keys or 5 keys or any count.
+function getOrsApiKeys() {
+  const env = import.meta.env || {}
+  return Object.keys(env)
+    .filter((k) => /^VITE_ORS_API_KEY(_\d+)?$/.test(k))
+    .sort((a, b) => {
+      const numA = a === 'VITE_ORS_API_KEY' ? 1 : parseInt(a.match(/_(\d+)$/)[1], 10)
+      const numB = b === 'VITE_ORS_API_KEY' ? 1 : parseInt(b.match(/_(\d+)$/)[1], 10)
+      return numA - numB
+    })
+    .map((k) => env[k])
+    .filter(Boolean)
+}
+
+// Attempts a single ORS key. Returns the decoded [lat,lng] route on
+// success, or throws on failure (caller decides whether to move to the
+// next key or give up). A 401/403 (bad key) and a 429 (quota/rate-limit
+// exceeded) are both treated as "this key is done, try the next one" —
+// same spirit as gm_authFailure in mapProvider.js.
+async function tryOrsKey(keyIndex, apiKey, start, end, signal) {
+  console.log(`[routing] Testing ORS key ${keyIndex + 1}...`)
 
   const res = await fetch(ORS_URL, {
     method: 'POST',
@@ -30,14 +51,57 @@ async function fetchOrsRoute(start, end, signal) {
 
   if (!res.ok) {
     const body = await res.text().catch(() => '')
+    const reason =
+      res.status === 401 || res.status === 403
+        ? 'invalid/unauthorized key'
+        : res.status === 429
+        ? 'quota/rate-limit exceeded'
+        : `HTTP ${res.status}`
+    console.log(`[routing] Testing ORS key ${keyIndex + 1}... FAILED (${reason})`)
     throw new Error(`ORS request failed: ${res.status} ${body.slice(0, 200)}`)
   }
 
   const data = await res.json()
   const coords = data.features?.[0]?.geometry?.coordinates
-  if (!coords || coords.length === 0) throw new Error('ORS returned no route geometry')
+  if (!coords || coords.length === 0) {
+    console.log(`[routing] Testing ORS key ${keyIndex + 1}... FAILED (no route geometry returned)`)
+    throw new Error('ORS returned no route geometry')
+  }
 
+  console.log(`[routing] Testing ORS key ${keyIndex + 1}... SUCCESS`)
   return coords.map(([lng, lat]) => [lat, lng])
+}
+
+// Walks the configured ORS keys in order (1 -> 2 -> 3 -> ... -> N),
+// same fallback-chain shape as mapProvider.js's advanceChain(). The first
+// key that returns a usable route wins; a key that fails (bad key, quota
+// exceeded, network error, etc.) is skipped in favor of the next one. If
+// every key fails, throws so the caller's existing straight-line fallback
+// kicks in.
+async function fetchOrsRoute(start, end, signal) {
+  const apiKeys = getOrsApiKeys()
+
+  if (apiKeys.length === 0) {
+    throw new Error('Missing VITE_ORS_API_KEY (no ORS keys configured)')
+  }
+
+  console.log(`[routing] Starting ORS fallback chain with ${apiKeys.length} key(s)`)
+
+  let lastError = null
+  for (let i = 0; i < apiKeys.length; i++) {
+    try {
+      const points = await tryOrsKey(i, apiKeys[i], start, end, signal)
+      console.log(`[routing] Using ORS key #${i + 1}`)
+      return points
+    } catch (err) {
+      if (err.name === 'AbortError') throw err
+      lastError = err
+      // fall through to the next key
+    }
+  }
+
+  console.log('[routing] All ORS keys tested, none succeeded — falling back to straight line')
+  throw lastError || new Error('All ORS keys failed')
 }
 
 function samePoint(a, b) {
@@ -54,10 +118,12 @@ function withExactEndpoints(points, start, end) {
 /**
  * Fetches a real road-network route between two points via OpenRouteService
  * — used for both the Google Maps and Leaflet display providers, so route
- * geometry is identical regardless of which one is active. Caches results
+ * geometry is identical regardless of which one is active. Tries every
+ * configured VITE_ORS_API_KEY(_N) in order, falling back to the next key
+ * if one fails/hits its quota (see fetchOrsRoute above). Caches results
  * for 5 minutes and cancels any in-flight request for the same key before
- * starting a new one. Falls back to a straight two-point line if the
- * request fails (missing/invalid key, quota exceeded, network error), so
+ * starting a new one. Falls back to a straight two-point line if EVERY
+ * key fails (missing/invalid keys, quota exceeded, network error), so
  * movement never breaks — just degrades gracefully.
  */
 export async function getRoute(start, end) {
